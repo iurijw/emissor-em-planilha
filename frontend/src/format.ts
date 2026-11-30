@@ -134,3 +134,8 @@ export function parseTSV(texto: string): string[][] {
   return linhas;
 }
 
+
+/** Nome do tomador para mostrar: nota sem tomador (sem nome e sem CNPJ/CPF) aparece como "Sem tomador". */
+export function nomeTomador(e: { tomador_nome: string; tomador_documento: string }): string {
+  return e.tomador_nome || (e.tomador_documento ? "" : "Sem tomador");
+}

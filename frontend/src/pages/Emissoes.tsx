@@ -4,7 +4,7 @@ import { api, baixar, COM_ARQUIVOS, comEmpresa, type CopiaNota, type Emissao, ty
 import { useNomePadrao } from "../components/Abas";
 import { NotaAvulsa } from "../components/NotaAvulsa";
 import { CancelarNotas } from "../components/CancelarNotas";
-import { dataHora, formatarDocumento, haQuanto, moeda } from "../format";
+import { dataHora, formatarDocumento, haQuanto, moeda, nomeTomador } from "../format";
 import { AmbChip, Dialogo, ErroCaixa, Gaveta, MensagensSefin, Spinner, StatusChip, useToast } from "../ui";
 
 const temArquivos = (e: Emissao) => COM_ARQUIVOS.includes(e.status);
@@ -341,7 +341,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                 <td>
                   <input
                     type="checkbox"
-                    aria-label={`Selecionar nota de ${e.tomador_nome}`}
+                    aria-label={`Selecionar nota de ${nomeTomador(e)}`}
                     disabled={!temArquivos(e) && !e.pode_excluir}
                     checked={marcadas.has(e.id)}
                     onChange={() => {
@@ -353,7 +353,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                 <td className={`num clicavel ${temArquivos(e) && e.status !== "autorizada" ? "riscado" : ""}`} onClick={() => setAberta(e.id)}>{e.numero_nfse ?? "—"}</td>
                 <td className="clicavel" onClick={() => setAberta(e.id)}>{dataHora(e.dh_emissao || e.atualizado_em)}</td>
                 <td className="clicavel" onClick={() => setAberta(e.id)}>
-                  <div style={{ fontWeight: 550 }}>{e.tomador_nome}</div>
+                  <div style={{ fontWeight: 550 }}>{nomeTomador(e)}</div>
                   <div className="num" style={{ color: "var(--grafite)" }}>{formatarDocumento(e.tomador_documento)}</div>
                 </td>
                 <td className={`dir num ${temArquivos(e) && e.status !== "autorizada" ? "riscado" : ""}`}>{moeda(e.valor)}</td>
@@ -375,7 +375,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                     {podeEmitir && copiavel(e) && (
                       <button
                         className="btn btn--pequeno btn--icone btn--fantasma"
-                        aria-label={`Copiar a nota de ${e.tomador_nome} para uma nota avulsa`}
+                        aria-label={`Copiar a nota de ${nomeTomador(e)} para uma nota avulsa`}
                         title="Copiar para uma nota avulsa"
                         disabled={copiando === e.id}
                         onClick={() => copiar(e)}
@@ -564,7 +564,7 @@ function DetalheEmissao({
 
   return (
     <Gaveta
-      titulo={e ? (e.numero_nfse ? `NFS-e nº ${e.numero_nfse}` : e.tomador_nome) : "Emissão"}
+      titulo={e ? (e.numero_nfse ? `NFS-e nº ${e.numero_nfse}` : nomeTomador(e)) : "Emissão"}
       fechar={fechar}
       rodape={
         e && (
@@ -649,7 +649,7 @@ function DetalheEmissao({
           <ErroCaixa erro={erro} titulo="Não foi possível consultar a Sefin / Ambiente Nacional" />
           <dl className="dl">
             <dt>Tomador</dt>
-            <dd>{e.tomador_nome}<br /><span className="num">{formatarDocumento(e.tomador_documento)}</span></dd>
+            <dd>{nomeTomador(e)}<br /><span className="num">{formatarDocumento(e.tomador_documento)}</span></dd>
             <dt>Valor</dt>
             <dd className="num">{moeda(e.valor)}</dd>
             <dt>Descrição</dt>
@@ -754,7 +754,7 @@ function ExcluirNotas({ emissoes, fechar, concluido }: { emissoes: Emissao[]; fe
         <ul className="excluir-notas__lista">
           {emissoes.slice(0, 8).map((e) => (
             <li key={e.id}>
-              {e.tomador_nome} <span className="num">{moeda(e.valor)}</span>
+              {nomeTomador(e)} <span className="num">{moeda(e.valor)}</span>
             </li>
           ))}
           {emissoes.length > 8 && <li>e mais {emissoes.length - 8}</li>}

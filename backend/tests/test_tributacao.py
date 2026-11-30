@@ -596,3 +596,51 @@ def test_arredondar_sempre_para_cima(config_fiscal):
     assert normalizar({"arredondar_cima": "irrf, csll"})[0]["arredondar_cima"] == ["irrf", "csll"]
     antiga = {k: v for k, v in tributacao_de(irrf).items() if k != "arredondar_cima"}
     assert aplicar_tributacao(replace(irrf, arredondar_cima=["irrf"]), antiga).arredondar_cima == []
+
+
+def test_nota_sem_tomador(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    nota = {"nome": "", "documento": "", "valor": "250,00", "descricao": "consulta", "sem_tomador": True}
+
+    val = api.post("/api/avulsa/validar", json=nota).json()
+    assert val["linhas"][0] == {"linha_id": 0, "erros": [], "avisos": []}, val
+    sem_marcar = api.post("/api/avulsa/validar", json=nota | {"sem_tomador": False}).json()
+    assert "CNPJ/CPF não informado." in sem_marcar["linhas"][0]["erros"]
+    r = api.post("/api/avulsa/validar", json=nota | {"documento": "11.222.333/0001-81"})
+    assert r.status_code == 400 and "sem tomador" in r.json()["mensagem"]
+    # Regras que exigem o tomador: ISS retido por ele (E0204) e IBS/CBS no domicílio do adquirente (E0234/E0243).
+    retido = api.post("/api/avulsa/validar", json=nota | {"tributacao": {"tp_ret_issqn": "2", "p_aliq_iss": "2.00"}})
+    assert any("E0204" in e for e in retido.json()["linhas"][0]["erros"])
+    ibs = {"ibscbs": True, "ibscbs_c_ind_op": "100301"}
+    assert any(
+        "E0243" in e
+        for e in api.post("/api/avulsa/validar", json=nota | {"tributacao": ibs}).json()["linhas"][0]["erros"]
+    )
+    local = api.post("/api/avulsa/validar", json=nota | {"tributacao": ibs | {"ibscbs_c_ind_op": "030101"}}).json()
+    assert local["linhas"][0]["erros"] == [], local
+
+    r = api.post("/api/avulsa", json=nota)
+    assert r.status_code == 200, r.text
+    api.worker.processar_lote(r.json()["id"])
+    lote = api.get(f"/api/lotes/{r.json()['id']}").json()
+    assert lote["contagem"] == {"autorizada": 1}, lote
+    assert b"<toma>" not in sefin.enviadas[-1]
+    e = lote["emissoes"][0]
+    assert e["tomador_documento"] == "" and e["tomador_nome"] == ""
+    pdf = api.get(f"/api/emissoes/{e['id']}/pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert api.get(f"/api/emissoes/{e['id']}/copia").json()["nota"]["sem_tomador"] is True
+
+    # Na tabela: linha sem CNPJ/CPF e sem nome sai sem tomador (com aviso); só o nome continua sendo erro.
+    linhas = [
+        {"nome": "", "documento": "", "valor": "100", "descricao": "honorarios"},
+        {"nome": "SO O NOME", "documento": "", "valor": "100", "descricao": "honorarios"},
+    ]
+    ids = [ln["id"] for ln in api.put("/api/tabela", json={"linhas": linhas}).json()["linhas"]]
+    val = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()
+    sem, so_nome = val["linhas"]
+    assert sem["erros"] == [] and any("sem tomador" in a for a in sem["avisos"]), sem
+    assert any("apague também o nome" in x for x in so_nome["erros"])
+    lote = _emitir(api, ids[:1])
+    assert lote["contagem"] == {"autorizada": 1}, lote
+    assert b"<toma>" not in sefin.enviadas[-1]

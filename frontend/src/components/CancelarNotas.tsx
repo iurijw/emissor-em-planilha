@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError, type Emissao } from "../api";
-import { formatarDocumento, moeda } from "../format";
+import { formatarDocumento, moeda, nomeTomador } from "../format";
 import { AmbChip, Dialogo, ErroCaixa, MensagensSefin, Spinner } from "../ui";
 
 const MOTIVOS = [
@@ -110,7 +110,7 @@ export function CancelarNotas(props: { emissoes: Emissao[]; fechar: () => void; 
                   <tr key={e.id}>
                     <td className="num">{e.numero_nfse}</td>
                     <td>
-                      <div style={{ fontWeight: 550 }}>{e.tomador_nome}</div>
+                      <div style={{ fontWeight: 550 }}>{nomeTomador(e)}</div>
                       <div className="num" style={{ color: "var(--grafite)" }}>{formatarDocumento(e.tomador_documento)}</div>
                     </td>
                     <td className="dir num">{moeda(e.valor)}</td>

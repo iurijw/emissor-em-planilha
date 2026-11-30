@@ -338,6 +338,9 @@ class DadosNota:
     ref_nfse: list[str] = field(default_factory=list)  # IBSCBS/gRefNFSe: chaves das NFS-e referenciadas (tpOper 2/3)
     # Locação de imóvel (99.03): imóvel, copropriedade, vencimento e parcelas fora da base (ver nfse/locacao.py)
     locacao: dict | None = None
+    # Nota sem tomador (infDPS/toma é opcional no leiaute): escolhido na nota avulsa e na API; na tabela, linha sem
+    # CNPJ/CPF e sem nome. Retenção pelo tomador e IBS/CBS no domicílio do adquirente o exigem (E0204, E0234/E0243).
+    sem_tomador: bool = False
 
     @classmethod
     def de_dict(cls, d: dict | None) -> DadosNota:
@@ -364,6 +367,7 @@ class DadosNota:
             destinatario=d.get("destinatario") or None,
             ref_nfse=[str(c) for c in d.get("ref_nfse") or [] if str(c).strip()],
             locacao=limpar_locacao(d.get("locacao")),
+            sem_tomador=bool(d.get("sem_tomador")),
         )
 
     def para_dict(self) -> dict:
@@ -385,6 +389,7 @@ class DadosNota:
             "destinatario": self.destinatario or None,
             "ref_nfse": self.ref_nfse or None,
             "locacao": self.locacao or None,
+            "sem_tomador": True if self.sem_tomador else None,
         }
         return {k: v for k, v in d.items() if v is not None}
 

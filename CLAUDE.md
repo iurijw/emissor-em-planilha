@@ -481,6 +481,14 @@ PIS/COFINS, pTotTribSN, IBS/CBS). Prestador, regime e tpEmit vêm sempre das con
   O campo CNPJ/CPF aceita também o nome (`pareceNome`: letra com espaço, acento ou sem número; CNPJ alfanumérico sempre
   tem número) e sugere clientes pelo nome ou por trecho do número; nome digitado ali sem escolher passa para o campo do
   nome. Tomador sem cadastro com nome (CPF, ou CNPJ que a Receita não achou) é cadastrado ao conferir a nota.
+  **Sem tomador** (2026-11-30, issue #105): `infDPS/toma` é opcional nos três XSD (v1_01, v1_01_nt009 e 20261124) e o
+  Anexo I de produção (2026-02-09) e o da Produção Restrita (2026-11-24) só o exigem com ISS retido pelo tomador
+  (E0204), serviço com ISS no domicílio do tomador (E0234, `codes.SUBITENS_DOMICILIO_TOMADOR`) ou cIndOp no domicílio do
+  tomador (E0234 em produção, E0243 na Restrita com IBS/CBS: `codes.C_IND_OP_EXIGE_TOMADOR`); `erros_sem_tomador`
+  recusa esses casos. Nota avulsa: "Onde está o tomador? Brasil / Exterior / Não informado" (como no Emissor Nacional),
+  `sem_tomador` em `AvulsaEntrada`/`DadosNota` (também na API). Tabela: linha sem CNPJ/CPF **e** sem nome sai sem
+  tomador com aviso que pede ciência; só o nome continua erro. Emissão guarda documento e nome vazios (a tela mostra
+  "Sem tomador", `nomeTomador` em `format.ts`); o worker manda a DPS sem `toma`.
   Tributação: padrão, predefinida (`tributacao_id`) ou só desta nota (`tributacao`, validada como completa). Operador
   pode usar as três (auditado em `nota_avulsa`).
 - **Migração mínima** (`db._acrescentar_colunas`): colunas novas de tabelas existentes entram com `ALTER TABLE ADD

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, ApiError, dadosTributacao, type Cliente, type CopiaNota, type DadosTributacao, type EscolhaTributacaoHistorico } from "../api";
 import { documentoValido, formatarDocumento, moeda, parseValor, soDocumento } from "../format";
 import { BotaoVariaveis, PreviaDescricao } from "./Variaveis";
@@ -98,7 +98,10 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const [valor, setValor] = useState(copia ? valorTela(copia.valor) : "");
   const [descricao, setDescricao] = useState(copia?.descricao ?? "");
   const [dadosNota, setDadosNota] = useState<DadosNota>(copia ? dadosNotaDaCopia(n) : dadosNotaVazios);
-  const [noExterior, setNoExterior] = useState(!!n.tomador_exterior);
+  // Como no Emissor Nacional: tomador no Brasil, no exterior ou não informado (a nota sai sem tomador).
+  const [ondeTomador, setOndeTomador] = useState<OndeTomador>(n.tomador_exterior ? "exterior" : n.sem_tomador ? "sem" : "brasil");
+  const noExterior = ondeTomador === "exterior";
+  const semTomador = ondeTomador === "sem";
   const [exterior, setExterior] = useState<DadosExterior>(
     n.tomador_exterior ? { ...exteriorVazio, ...(n.tomador_exterior as Partial<DadosExterior>) } : exteriorVazio,
   );
@@ -210,7 +213,9 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const exigeEnderecoTomador = tributacaoDaNota?.tp_ret_issqn === "2";
   // O que falta para a nota sair (os campos com * na tela); o servidor confere tudo de novo.
   const faltando = [
-    ...(noExterior
+    ...(semTomador
+      ? []
+      : noExterior
       ? faltaNoExterior(exterior).length
         ? [`tomador (${faltaNoExterior(exterior).join(", ")})`]
         : []
@@ -233,7 +238,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       ? ["chave da NFS-e referenciada"]
       : []),
   ];
-  const pronto = faltando.length === 0 && (noExterior || consultaAtual?.estado !== "buscando");
+  const pronto = faltando.length === 0 && (noExterior || semTomador || consultaAtual?.estado !== "buscando");
 
   function escolherTributacao(e: Escolha) {
     setEscolha(e);
@@ -270,7 +275,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   async function abrirConferencia() {
     // Endereço mexido aqui: grava no cadastro antes, porque a nota usa o endereço do cadastro. Tomador novo com nome
     // (o CPF, que a Receita não traz) também entra no cadastro, para aparecer nas próximas notas.
-    if (!noExterior && (enderecoAlterado || (!cadastro && nome.trim()))) {
+    if (ondeTomador === "brasil" && (enderecoAlterado || (!cadastro && nome.trim()))) {
       setErroEndereco(null);
       setSalvando(true);
       try {
@@ -295,8 +300,9 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       }
     }
     setConferir({
-      nome: noExterior ? exterior.nome.trim() : nome.trim(),
-      documento: noExterior ? "" : documento,
+      nome: semTomador ? "" : noExterior ? exterior.nome.trim() : nome.trim(),
+      documento: ondeTomador === "brasil" ? documento : "",
+      sem_tomador: semTomador,
       valor: valorNum ?? valor,
       descricao,
       tributacao_id: typeof escolha === "number" ? escolha : null,
@@ -365,17 +371,8 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
           <section>
             <h3 className="secao-titulo">Tomador</h3>
             <div className="grade-form">
-              <Pergunta
-                texto="O tomador está no exterior?"
-                sim={noExterior}
-                onChange={setNoExterior}
-                ajuda={
-                  noExterior
-                    ? "Sem CNPJ/CPF: a nota leva o NIF e o endereço no país do tomador. Ele não entra no cadastro de clientes."
-                    : undefined
-                }
-              />
-              {noExterior ? (
+              <EscolhaTomador valor={ondeTomador} onChange={setOndeTomador} />
+              {semTomador ? null : noExterior ? (
                 <TomadorExterior valor={exterior} onChange={setExterior} />
               ) : (
                 <>
@@ -622,7 +619,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       {historico && (
         <HistoricoAvulsa
           aba={historico}
-          documento={noExterior ? "" : documento}
+          documento={ondeTomador === "brasil" ? documento : ""}
           nomeTomador={nome || cadastro?.nome || ""}
           usarDescricao={setDescricao}
           usarTributacao={usarTributacao}
@@ -633,7 +630,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
         <EmissaoFluxo
           linhaIds={[]}
           avulsa={conferir}
-          nomes={new Map([[0, conferir.nome || cadastro?.nome || formatarDocumento(conferir.documento)]])}
+          nomes={new Map([[0, conferir.sem_tomador ? "Sem tomador" : conferir.nome || cadastro?.nome || formatarDocumento(conferir.documento)]])}
           aoCriarLote={() => setEmitida(true)}
           fechar={() => {
             setConferir(null);
@@ -643,6 +640,37 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
         />
       )}
     </>
+  );
+}
+
+type OndeTomador = "brasil" | "exterior" | "sem";
+
+const AJUDA_TOMADOR: Record<OndeTomador, string | undefined> = {
+  brasil: undefined,
+  exterior: "Sem CNPJ/CPF: a nota leva o NIF e o endereço no país do tomador. Ele não entra no cadastro de clientes.",
+  sem: "A nota sai sem identificar quem contratou. Não vale com ISS retido pelo tomador nem com IBS/CBS no domicílio do tomador.",
+};
+
+/** Tomador no Brasil, no exterior ou não informado (como a pergunta do Emissor Nacional). */
+function EscolhaTomador({ valor, onChange }: { valor: OndeTomador; onChange: (v: OndeTomador) => void }) {
+  const nome = useId();
+  const opcoes: [OndeTomador, string][] = [
+    ["brasil", "Brasil"],
+    ["exterior", "Exterior"],
+    ["sem", "Não informado"],
+  ];
+  return (
+    <fieldset className="pergunta largo">
+      <legend>Onde está o tomador?</legend>
+      <div className="pergunta__opcoes">
+        {opcoes.map(([v, rotulo]) => (
+          <label key={v}>
+            <input type="radio" name={nome} checked={valor === v} onChange={() => onChange(v)} /> {rotulo}
+          </label>
+        ))}
+      </div>
+      {AJUDA_TOMADOR[valor] && <small>{AJUDA_TOMADOR[valor]}</small>}
+    </fieldset>
   );
 }
 
