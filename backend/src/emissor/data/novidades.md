@@ -7,6 +7,12 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.23.0 (30/11/2026)
+
+- Nota avulsa: dá para emitir sem tomador ("Onde está o tomador?" → Não informado).
+- Tabela: linha sem CNPJ/CPF e sem nome sai sem tomador, com aviso para confirmar antes de emitir.
+- Certificado recusado pela Sefin ou pelo Ambiente Nacional agora aparece com essa mensagem, em vez de "a conexão caiu".
+
 ## 0.22.0 (29/11/2026)
 
 - Emissão: quando a Sefin muda o leiaute sem aviso, o sistema reenvia a nota no formato certo sozinho.
