@@ -139,13 +139,27 @@ def validar_linhas(
         exterior = nota.tomador()
         doc = "" if exterior else normalizar_documento(ln.documento) or ""
         cli = obter_cliente(s, doc) if doc else None
-        if exterior is not None:
+        # Sem tomador: escolhido na nota avulsa/API, ou linha da tabela sem CNPJ/CPF e sem nome (com aviso).
+        sem_tomador = nota.sem_tomador or (
+            ln.id is not None and not exterior and not doc and not (ln.nome or "").strip()
+        )
+        if sem_tomador:
+            if exterior is not None or doc:
+                v.erros.append("Nota marcada como sem tomador, mas com tomador informado: escolha um dos dois.")
+            if cfg_ef is not None:
+                v.erros.extend(erros_sem_tomador(cfg_ef))
+            if not nota.sem_tomador:
+                v.avisos.append("Sem CNPJ/CPF e sem nome: a nota sai sem tomador.")
+        elif exterior is not None:
             v.erros.extend(_erros_tomador_exterior(exterior))
         elif not doc:
-            v.erros.append("CNPJ/CPF não informado.")
+            v.erros.append(
+                "CNPJ/CPF não informado."
+                + (" Para emitir sem tomador, apague também o nome." if ln.id is not None else "")
+            )
         elif len(doc) not in (11, 14) or not documento_valido(doc):
             v.erros.append(f"CNPJ/CPF inválido: {ln.documento!r} (dígitos verificadores não conferem).")
-        if not exterior and not (ln.nome or "").strip() and not (cli and cli.nome):
+        if not sem_tomador and not exterior and not (ln.nome or "").strip() and not (cli and cli.nome):
             v.erros.append("Nome da empresa não informado.")
         if cfg_ef is not None and exige_comext(cfg_ef, exterior is not None):
             if ln.aba_id is not None:
@@ -300,6 +314,25 @@ def _erros_locacao(cfg: ConfigFiscal, nota: DadosNota, valor: Decimal | None, am
             v_desc_incond=nota.v_desc_incond,
             v_desc_cond=nota.v_desc_cond,
         )[1]
+    return erros
+
+
+def erros_sem_tomador(cfg: ConfigFiscal) -> list[str]:
+    """O que impede a nota sem tomador (``infDPS/toma`` é opcional no leiaute, mas algumas regras exigem)."""
+    erros = []
+    if cfg.tp_ret_issqn == "2":
+        erros.append("Com ISS retido pelo tomador a nota precisa do CNPJ/CPF dele (E0204).")
+    if cfg.c_trib_nac[:4] in codes.SUBITENS_DOMICILIO_TOMADOR:
+        erros.append(
+            f"No serviço {cfg.c_trib_nac} o ISS é devido no domicílio do tomador: a nota precisa do tomador com "
+            "endereço (E0234)."
+        )
+    if cfg.ibscbs and cfg.ibscbs_c_ind_op in codes.C_IND_OP_EXIGE_TOMADOR:
+        erros.append(
+            f"Com o IBS/CBS e o indicador da operação {cfg.ibscbs_c_ind_op} (local no domicílio do tomador), a nota "
+            "precisa do tomador com endereço (E0234/E0243). Escolha um indicador pelo local da prestação ou do "
+            "prestador, ou informe o tomador."
+        )
     return erros
 
 
@@ -488,6 +521,8 @@ class NotaAvulsa:
 def linha_avulsa(n: NotaAvulsa) -> LinhaTabela:
     """Linha transitória (fora do banco) para reaproveitar a validação da tabela (tomador no exterior: o NIF)."""
     ext = n.nota.tomador()
+    if n.nota.sem_tomador and not ext:
+        return LinhaTabela(id=None, aba_id=None, nome="", documento="", valor=n.valor, descricao=n.descricao)
     return LinhaTabela(
         id=None,
         aba_id=None,
@@ -800,7 +835,9 @@ class EmissionWorker:
             n_dps=n,
             dh_emi=dh,
             config=aplicar_tributacao(fiscal, e.tributacao()),
-            tomador=nota.tomador() or para_tomador(cli, e.tomador_documento, e.tomador_nome),
+            # Sem documento (e sem tomador no exterior) = nota sem tomador; a validação só deixa chegar aqui assim.
+            tomador=nota.tomador()
+            or (para_tomador(cli, e.tomador_documento, e.tomador_nome) if e.tomador_documento else None),
             valor=Decimal(e.valor),
             descricao=variaveis.substituir(e.descricao, dh.date()),
             nota=nota,
@@ -912,7 +949,7 @@ def finalizar_autorizada(emissao_id: int, r: ResultadoEmissao) -> Emissao:
         e = s.get(Emissao, emissao_id)
         data = e.dh_emissao or agora()
         prestador = doc.emitente_nome or "PRESTADOR"
-        base = arquivos.nome_base(data, doc.numero, prestador, e.tomador_nome, e.valor)
+        base = arquivos.nome_base(data, doc.numero, prestador, e.tomador_nome or "sem tomador", e.valor)
         xml_path = arquivos.caminho_xml(
             e.ambiente, data, base, e.empresa_id, doc.dps("prest/CNPJ") or doc.t("emit/CNPJ")
         )

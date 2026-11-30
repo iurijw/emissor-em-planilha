@@ -40,8 +40,7 @@ TTL_RESPOSTA = 6 * 3600
 TTL_FALHA = 5 * 60
 # A validação antes de emitir não espera mais que isso pelas consultas (o que sobrar fica sem conferir).
 ORCAMENTO_VALIDACAO = 10.0
-# LC 116, art. 3º, XXIII a XXV: o ISS destes subitens é devido no domicílio do tomador (uma prefeitura por nota).
-SUBITENS_DOMICILIO_TOMADOR = ("0422", "0423", "0509", "1004", "1501", "1509")
+SUBITENS_DOMICILIO_TOMADOR = codes.SUBITENS_DOMICILIO_TOMADOR
 
 ENCONTRADO = "encontrado"
 NAO_ENCONTRADO = "nao_encontrado"

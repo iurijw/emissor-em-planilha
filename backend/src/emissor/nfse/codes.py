@@ -232,6 +232,15 @@ C_IND_OP = {
     "100601": "Bens móveis imateriais e direitos, operação não onerosa: domicílio do destinatário (tomador)",
     "020101": "Operação com bem imóvel (locação, cessão onerosa, arrendamento): local do imóvel",
 }
+# LC 116, art. 3º, XXIII a XXV: o ISS destes subitens é devido no domicílio do tomador (uma prefeitura por nota);
+# a nota precisa do endereço do tomador (E0234).
+SUBITENS_DOMICILIO_TOMADOR = ("0422", "0423", "0509", "1004", "1501", "1509")
+# cIndOp em que o local da operação é o endereço/domicílio do tomador: a nota precisa do tomador com endereço
+# (E0234 no Anexo I de produção; E0243 no da Produção Restrita com IBS/CBS e indDest 0). Lista literal da E0234.
+C_IND_OP_EXIGE_TOMADOR = (
+    "030102", "050102", "100101", "100301", "100501", "030103", "050103",
+    "100102", "100201", "100302", "100401", "100502", "100601",
+)  # fmt: skip
 # cIndOp de operações com imóvel: exigem o grupo IBSCBS/imovel (E0932) e, salvo 020202/020401, a unidade
 # imobiliária (E0938). O sistema só monta esse grupo nas locações (99.03), então só 020101 está em C_IND_OP.
 C_IND_OP_IMOVEL = ("020101", "020201", "020202", "020301", "020401")

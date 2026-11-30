@@ -382,6 +382,12 @@ class AvulsaEntrada(BaseModel):
         "a tributação na tela e usar `tributacao_id`.",
         examples=[{"c_trib_nac": "171901", "tp_ret_issqn": "2", "p_aliq_iss": "2.00"}],
     )
+    sem_tomador: bool = Field(
+        False,
+        description="Nota sem tomador (o leiaute permite): deixe `nome`, `documento` e `tomador_exterior` vazios. "
+        "Recusada com ISS retido pelo tomador, nos serviços com ISS no domicílio do tomador e com IBS/CBS cujo "
+        "indicador da operação é o domicílio do tomador (ex.: 100301).",
+    )
     # Só desta nota: informações complementares e descontos (valores em R$, como o valor)
     x_inf_comp: str | None = Field(
         None, description="Informações complementares impressas na nota (até 2.000 caracteres, sem quebra de linha)."
@@ -500,9 +506,12 @@ def _nota(s, entrada: AvulsaEntrada) -> NotaAvulsa:
             "destinatario": _limpo(entrada.destinatario, _CAMPOS_PESSOA),
             "ref_nfse": [c.strip().upper() for c in entrada.ref_nfse or [] if c and c.strip()],
             "locacao": entrada.locacao,
+            "sem_tomador": entrada.sem_tomador,
             **{k: v for k, v in descontos.items() if v and Decimal(v) != 0},
         }
     )
+    if entrada.sem_tomador and (entrada.nome.strip() or entrada.documento.strip() or entrada.tomador_exterior):
+        raise HTTPException(400, "Nota sem tomador: deixe o nome, o CNPJ/CPF e o tomador no exterior vazios.")
     return NotaAvulsa(
         nome=entrada.nome.strip(),
         documento=entrada.documento,

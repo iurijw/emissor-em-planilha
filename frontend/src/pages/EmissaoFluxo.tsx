@@ -4,7 +4,7 @@ import { type AliquotaIss, api, baixar, type DadosTributacao, type Emissao, type
 import { useNomePadrao } from "../components/Abas";
 import { nomeEmpresa } from "../components/Empresas";
 import { ListaRegrasPrefeitura } from "../components/FiscalForm";
-import { formatarDocumento, moeda } from "../format";
+import { formatarDocumento, moeda, nomeTomador } from "../format";
 import { Dialogo, ErroCaixa, MensagensSefin, Spinner, StatusChip, useToast } from "../ui";
 
 type Fase = "validando" | "conferir" | "enviando" | "acompanhando";
@@ -25,6 +25,8 @@ export interface CorpoAvulsa {
   v_desc_cond?: string | null;
   /** Tomador no exterior (sem CNPJ/CPF) e dados de comércio exterior desta nota. */
   tomador_exterior?: Record<string, string> | null;
+  /** Nota sem tomador (nome e documento vazios). */
+  sem_tomador?: boolean;
   v_serv_moeda?: string | null;
   n_di?: string | null;
   n_re?: string | null;
@@ -358,7 +360,7 @@ export function EmissaoFluxo(props: {
             <span style={{ color: "var(--grafite)" }}>
               {atual ? (
                 <>
-                  Enviando <b style={{ color: "var(--tinta)" }}>{atual.tomador_nome}</b>…
+                  Enviando <b style={{ color: "var(--tinta)" }}>{nomeTomador(atual)}</b>…
                 </>
               ) : terminou ? (
                 "Lote encerrado."
@@ -369,7 +371,7 @@ export function EmissaoFluxo(props: {
           </div>
           <div className="fita" aria-hidden="true">
             {emissoes.map((e) => (
-              <div key={e.id} className={`fita__seg fita__seg--${e.status}`} title={`${e.tomador_nome}: ${e.status}`} />
+              <div key={e.id} className={`fita__seg fita__seg--${e.status}`} title={`${nomeTomador(e)}: ${e.status}`} />
             ))}
           </div>
           <div className="fita-legenda">
@@ -422,7 +424,7 @@ function ProblemaEmissao({ e }: { e: Emissao }) {
     <div className="erro-caixa">
       <div style={{ width: "100%" }}>
         <div style={{ display: "flex", gap: 10, alignItems: "baseline", marginBottom: 8 }}>
-          <b>{e.tomador_nome}</b>
+          <b>{nomeTomador(e)}</b>
           <span className="num">{formatarDocumento(e.tomador_documento)}</span>
           <span className="num" style={{ marginLeft: "auto" }}>{moeda(e.valor)}</span>
         </div>
@@ -450,7 +452,7 @@ function ListaResumo({ emissoes }: { emissoes: Emissao[] }) {
           <tbody>
             {emissoes.map((e) => (
               <tr key={e.id}>
-                <td>{e.tomador_nome}</td>
+                <td>{nomeTomador(e)}</td>
                 <td className="dir num">{moeda(e.valor)}</td>
                 <td><StatusChip status={e.status} /></td>
                 <td className="num">{e.numero_nfse ?? ""}</td>
