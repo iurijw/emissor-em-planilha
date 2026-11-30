@@ -116,10 +116,10 @@ _DICAS_CODIGO = {
     "serviços dela no Sistema Nacional. Em Configurações → Tributações, procure o serviço pela descrição: a tela "
     "consulta a prefeitura e avisa se o código não está cadastrado. Na dúvida, confirme o código com a contabilidade "
     "ou com a prefeitura.",
-    "E0120": "A inscrição municipal do prestador não está no cadastro nacional (CNC) do município. Confira o número "
-    "em Configurações → Dados da empresa; se a prefeitura não exige a inscrição na nota, deixe o campo vazio. Na "
-    "homologação o cadastro costuma não ter a inscrição: apague o campo para testar e preencha de novo antes de "
-    "emitir em produção, se a prefeitura exigir.",
+    "E0120": "Apague a inscrição municipal em Configurações → Dados da empresa e emita de novo: o cadastro nacional "
+    "(CNC) do município não tem a inscrição desta empresa, e assim a Sefin só aceita a nota sem ela. É comum na "
+    "homologação, que tem um cadastro próprio e incompleto. Se em produção a prefeitura exigir a inscrição na nota, "
+    "peça a ela que complete o cadastro da empresa no Sistema Nacional.",
     "E0116": "A prefeitura não liberou a emissão desta empresa no Sistema Nacional da NFS-e. Se a inscrição municipal "
     "está vazia em Configurações → Dados da empresa, preencha igual ao cadastro da prefeitura (só os números, sem "
     "pontos) e emita de novo. Se ela já está preenchida e certa, a recusa vem do cadastro da prefeitura no sistema "
