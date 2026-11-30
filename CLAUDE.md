@@ -221,6 +221,12 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   ("o ID da DPS deve conter 42 números") ao Id completo e aceita só os 42 dígitos; a produção aceita o Id completo.
   `SefinClient.consultar_dps` repete sem o "DPS" quando recebe o E2400 (antes, a nota emitida com a resposta perdida ficava
   `rejeitada`). Sefin simulada: `dps_sem_prefixo`.
+- **Certificado recusado no TLS 1.3** (2026-11-30): a recusa do certificado do cliente chega na primeira leitura
+  (`ReadError` com `..._ALERT_HANDSHAKE_FAILURE`/`BAD_CERTIFICATE`/`UNKNOWN_CA`/`CERTIFICATE_*`), não na conexão.
+  `_alerta_de_certificado` em `nfse/client.py` trata como `AUTENTICACAO` (o pedido não foi processado, então a emissão
+  não fica em dúvida) com a mensagem de quem recusou (Sefin ou ADN, e o ambiente). Antes virava "a conexão caiu". Visto
+  com um e-CNPJ da AC CONSULTI RFB: o ADN da Produção Restrita recusa (conferência da prefeitura e sincronização
+  falham na homologação), a Sefin da Produção Restrita e o ADN de produção aceitam.
 - `POST /api/emissoes/{id}/verificar`: resolve emissões com erro de comunicação consultando a Sefin.
 - Validação prévia (`POST /api/tabela/validar`): erros bloqueiam; avisos (sem endereço, CNPJ não ATIVO,
   mesma nota já autorizada no mês para o mesmo cliente e valor) só alertam.

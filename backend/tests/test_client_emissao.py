@@ -218,6 +218,44 @@ def test_falha_de_conexao_esgota_tentativas(fake, client, certificado, dps_input
     assert [m for m, _ in fake.chamadas] == ["POST", "POST", "POST"]
 
 
+ALERTA_TLS = "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:2581)"
+
+
+def test_certificado_recusado_na_leitura_nao_fica_em_duvida(fake, client, certificado, dps_input):
+    # No TLS 1.3 a recusa do certificado do cliente chega na primeira leitura (ReadError), não na conexão.
+    fake.post = [httpx.ReadError(ALERTA_TLS)]
+    with pytest.raises(SefinError) as exc:
+        _emitir(client, certificado, dps_input)
+    assert exc.value.tipo == TipoErro.AUTENTICACAO
+    assert exc.value.resumo == "A Sefin Nacional da Produção Restrita recusou o certificado digital na conexão"
+    assert "HANDSHAKE_FAILURE" in exc.value.mensagens[0].descricao
+    assert [m for m, _ in fake.chamadas] == ["POST"]  # sem consultar a DPS nem reenviar
+
+
+def test_adn_da_producao_restrita_recusa_o_certificado(certificado):
+    def handler(_req):
+        raise httpx.ReadError(ALERTA_TLS)
+
+    with SefinClient(Ambiente.HOMOLOGACAO, certificado, transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(SefinError) as exc:
+            c.parametrizacao("2304400/2026-11-29/retencoes")
+    assert exc.value.tipo == TipoErro.AUTENTICACAO
+    assert exc.value.resumo.startswith("O Ambiente Nacional (ADN) da Produção Restrita recusou o certificado")
+    assert "a emissão não é afetada" in exc.value.mensagens[0].dica
+    with SefinClient(Ambiente.PRODUCAO, certificado, transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(SefinError) as exc:
+            c.parametrizacao("2304400/2026-11-29/retencoes")
+    assert exc.value.resumo == "O Ambiente Nacional (ADN) recusou o certificado digital na conexão"
+    assert "a emissão não é afetada" not in exc.value.mensagens[0].dica
+
+
+def test_leitura_cortada_sem_alerta_continua_em_duvida(fake, client, certificado, dps_input):
+    fake.post = [httpx.ReadError("[Errno 104] Connection reset by peer"), fake.ok_emissao()]
+    r = _emitir(client, certificado, dps_input)
+    assert r.chave_acesso == CHAVE
+    assert [m for m, _ in fake.chamadas] == ["POST", "GET", "POST"]  # consultou a DPS antes de reenviar
+
+
 def test_mesma_dps_em_todas_as_tentativas(fake, client, certificado, dps_input):
     enviados = []
     original = fake.handler
