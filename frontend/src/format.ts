@@ -57,10 +57,73 @@ export function moeda(v: string | number | null | undefined): string {
 export function parseValor(v: string): string | null {
   let s = (v || "").replace(/R\$|\s| /g, "");
   if (!s) return "";
+  // "=300+23+52" (como no Excel): guarda o resultado da conta.
+  if (s.startsWith("=")) {
+    const r = avaliarConta(s.slice(1));
+    return r === null ? null : r.toFixed(2);
+  }
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
   else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, "");
   const n = Number(s);
   return Number.isFinite(n) ? n.toFixed(2) : null;
+}
+
+/** Número de uma conta, escrito como no Brasil ("1.234,56") ou com ponto decimal ("300.5"). */
+function numeroDaConta(texto: string): number | null {
+  let s = texto;
+  // Na conta, "1.000" é mil (o ponto separa milhares, como no Brasil); "300.5" continua decimal.
+  if (s.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  return Number(s);
+}
+
+/**
+ * Conta simples digitada numa célula de valor, sem o "=": números, + - * / e parênteses ("300+23+52",
+ * "(1.200,00 - 200) / 2", "3 x 150"). Analisador próprio (nunca `eval`); conta inválida ou divisão por zero = null.
+ */
+export function avaliarConta(expressao: string): number | null {
+  const fichas = (expressao || "")
+    .replace(/R\$|\s| /g, "")
+    .replace(/[x×]/gi, "*")
+    .replace(/÷/g, "/")
+    .match(/[\d.,]+|[-+*/()]|./g);
+  if (!fichas || fichas.length > 200) return null;
+  let i = 0;
+  const soma = (): number | null => {
+    let a = produto();
+    while (a !== null && (fichas[i] === "+" || fichas[i] === "-")) {
+      const op = fichas[i++];
+      const b = produto();
+      a = b === null ? null : op === "+" ? a + b : a - b;
+    }
+    return a;
+  };
+  const produto = (): number | null => {
+    let a = fator();
+    while (a !== null && (fichas[i] === "*" || fichas[i] === "/")) {
+      const op = fichas[i++];
+      const b = fator();
+      if (b === null || (op === "/" && b === 0)) return null;
+      a = op === "*" ? a * b : a / b;
+    }
+    return a;
+  };
+  const fator = (): number | null => {
+    const f = fichas[i++];
+    if (f === undefined) return null;
+    if (f === "-" || f === "+") {
+      const v = fator();
+      return v === null ? null : f === "-" ? -v : v;
+    }
+    if (f === "(") {
+      const v = soma();
+      return fichas[i++] === ")" ? v : null;
+    }
+    return numeroDaConta(f);
+  };
+  const r = soma();
+  if (r === null || i !== fichas.length || !Number.isFinite(r)) return null;
+  return Math.round(r * 100) / 100;
 }
 
 export function dataHora(v: string | null | undefined): string {

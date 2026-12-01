@@ -174,7 +174,12 @@ function aplicarValor(ln: LinhaLocal, col: ColId, texto: string): LinhaLocal {
   if (ehLoc(col)) {
     const chave = col.slice(4);
     const locacao = { ...(ln.locacao ?? {}) };
-    const t = texto.trim();
+    let t = texto.trim();
+    // Conta nas colunas de valor do imóvel ("=180+45"): fica o resultado, escrito como no Brasil.
+    if (t.startsWith("=") && NUMERICAS_LOC.has(chave)) {
+      const r = parseValor(t);
+      if (r) t = Number(r).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
     if (t) locacao[chave] = t;
     else delete locacao[chave];
     return { ...ln, locacao: Object.keys(locacao).length ? locacao : null };
@@ -308,11 +313,18 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const abaDeLocacao = !!servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao));
   const BASE = useMemo(() => colunasNaOrdem(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
   // As colunas do imóvel entram antes de "Última emissão" quando ela é a última (a ordem de fábrica); senão, no fim.
+  // Larguras: as que o usuário arrastou (nas preferências) e, enquanto arrasta, a da tela antes de salvar.
+  const [arrastando, setArrastando] = useState<Record<string, number>>({});
+  const larguras = useMemo(
+    () => ({ ...(preferencias.larguras_colunas_tabela ?? {}), ...arrastando }),
+    [preferencias.larguras_colunas_tabela, arrastando],
+  );
   const COLUNAS = useMemo(() => {
-    if (!abaDeLocacao) return BASE;
     const fim = BASE.at(-1)?.id === "situacao" ? BASE.length - 1 : BASE.length;
-    return [...BASE.slice(0, fim), ...COLUNAS_IMOVEL, ...BASE.slice(fim)];
-  }, [BASE, abaDeLocacao]);
+    const todas = abaDeLocacao ? [...BASE.slice(0, fim), ...COLUNAS_IMOVEL, ...BASE.slice(fim)] : BASE;
+    // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
+    return todas.map((c) => (larguras[c.id] ? { ...c, width: larguras[c.id], grow: undefined } : c));
+  }, [BASE, abaDeLocacao, larguras]);
   colunasRef.current = COLUNAS;
 
   const clientesQ = useQuery({ queryKey: ["clientes"], queryFn: () => api.get<Cliente[]>("/api/clientes") });
@@ -770,23 +782,61 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     },
     [salvarPreferencias, toast],
   );
-  // Asterisco vermelho depois do título das colunas obrigatórias (a grade desenha em canvas, sem CSS).
+  // Arrastar a borda do título muda a largura da coluna; a nova largura fica nas preferências do usuário.
+  const onColumnResize = useCallback((coluna: GridColumn, largura: number) => {
+    const id = (coluna as Coluna).id;
+    setArrastando((a) => ({ ...a, [id]: Math.round(largura) }));
+  }, []);
+  const onColumnResizeEnd = useCallback(
+    (coluna: GridColumn, largura: number) => {
+      const id = (coluna as Coluna).id;
+      const novas = { ...(preferencias.larguras_colunas_tabela ?? {}), [id]: Math.round(largura) };
+      salvarPreferencias({ larguras_colunas_tabela: novas })
+        .catch((e) => toast(`A largura da coluna não foi salva: ${e instanceof Error ? e.message : e}`, "erro"))
+        .finally(() => setArrastando({}));
+    },
+    [preferencias.larguras_colunas_tabela, salvarPreferencias, toast],
+  );
+
+  // No título: asterisco vermelho nas colunas obrigatórias e a alça ↔ na borda direita, que mostra que dá para
+  // arrastar a largura (a grade desenha em canvas, sem CSS). A alça acende com o mouse sobre o título.
   const desenharTitulo = useCallback<DrawHeaderCallback>(
-    ({ ctx, column, theme, rect }, desenharConteudo) => {
+    ({ ctx, column, theme, rect, hoverAmount }, desenharConteudo) => {
       desenharConteudo();
       const id = (column as Coluna).id;
-      if (!id || !OBRIGATORIAS.has(id)) return;
+      if (!id) return; // coluna das caixas de marcar
       ctx.save();
-      ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
-      const x = rect.x + theme.cellHorizontalPadding + ctx.measureText(column.title).width + 3;
-      ctx.fillStyle = cores.erro;
-      ctx.textBaseline = "middle";
-      ctx.fillText("*", x, rect.y + rect.height / 2);
+      if (OBRIGATORIAS.has(id)) {
+        ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
+        const x = rect.x + theme.cellHorizontalPadding + ctx.measureText(column.title).width + 3;
+        ctx.fillStyle = cores.erro;
+        ctx.textBaseline = "middle";
+        ctx.fillText("*", x, rect.y + rect.height / 2);
+      }
+      const dir = rect.x + rect.width - 3;
+      const meio = rect.y + rect.height / 2;
+      ctx.globalAlpha = 0.45 + 0.55 * hoverAmount;
+      ctx.strokeStyle = hoverAmount > 0.5 ? theme.accentColor : theme.textLight;
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      // ‹—› de 10 px encostado na borda: a ponta direita fica na área em que o mouse vira "col-resize".
+      ctx.moveTo(dir - 10, meio);
+      ctx.lineTo(dir, meio);
+      ctx.moveTo(dir - 7, meio - 3);
+      ctx.lineTo(dir - 10, meio);
+      ctx.lineTo(dir - 7, meio + 3);
+      ctx.moveTo(dir - 3, meio - 3);
+      ctx.lineTo(dir, meio);
+      ctx.lineTo(dir - 3, meio + 3);
+      ctx.stroke();
       ctx.restore();
     },
     [cores],
   );
-  const ordemDeFabrica = BASE.every((c, i) => c.id === COLUNAS_PADRAO[i].id);
+  const ordemDeFabrica =
+    BASE.every((c, i) => c.id === COLUNAS_PADRAO[i].id) && !Object.keys(preferencias.larguras_colunas_tabela ?? {}).length;
 
   // ---- seleção e totais ----
   const linhasMarcadas = selecao.rows.toArray().filter((i) => i < linhas.length);
@@ -938,6 +988,10 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
             columns={colunas}
             onHeaderClicked={onHeaderClicked}
             onColumnMoved={onColumnMoved}
+            onColumnResize={onColumnResize}
+            onColumnResizeEnd={onColumnResizeEnd}
+            minColumnWidth={70}
+            maxColumnWidth={900}
             drawHeader={desenharTitulo}
             rows={linhas.length}
             getCellContent={getCellContent}
@@ -980,16 +1034,21 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         Cole direto do Excel com <kbd>Ctrl</kbd>+<kbd>V</kbd>, desfaça com <kbd>Ctrl</kbd>+<kbd>Z</kbd> (refaça com
         <kbd>Ctrl</kbd>+<kbd>Y</kbd>), arraste o canto da seleção para repetir valores e use
         <kbd>Delete</kbd> para limpar. Marque linhas à esquerda para emitir só elas. Clique no título de uma coluna para
-        ordenar (clique de novo para inverter) e arraste o título para mudar a coluna de lugar.
+        ordenar (clique de novo para inverter), arraste o título para mudar a coluna de lugar e arraste a borda do título
+        (o <span aria-hidden="true">↔</span>) para mudar a largura.
         {!ordemDeFabrica && (
           <>
             {" "}
             <button
               type="button"
               className="btn-texto"
-              onClick={() => salvarPreferencias({ colunas_tabela: COLUNAS_PADRAO.map((c) => c.id as ColunaTabela) }).catch(() => undefined)}
+              onClick={() =>
+                salvarPreferencias({ colunas_tabela: COLUNAS_PADRAO.map((c) => c.id as ColunaTabela), larguras_colunas_tabela: null }).catch(
+                  () => undefined,
+                )
+              }
             >
-              Voltar as colunas para a ordem original
+              Voltar as colunas ao original
             </button>
           </>
         )}

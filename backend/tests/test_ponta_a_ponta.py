@@ -1533,6 +1533,11 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert prefs.json() == {"aviso_2fa_dispensado": True, "colunas_tabela": colunas}
     ok(api.put("/api/auth/preferencias", json={"colunas_tabela": ["nome"]}))  # incompleta: ignorada
     assert ok(api.get("/api/auth/sessao")).json()["preferencias"]["colunas_tabela"] == colunas
+    larguras = {"valor": 200, "loc:iptu": 30, "descricao": 5000, "x y": 100, "nome": "largo"}
+    prefs = ok(api.put("/api/auth/preferencias", json={"larguras_colunas_tabela": larguras})).json()
+    assert prefs["larguras_colunas_tabela"] == {"valor": 200, "loc:iptu": 70, "descricao": 900}
+    prefs = ok(api.put("/api/auth/preferencias", json={"larguras_colunas_tabela": None})).json()
+    assert "larguras_colunas_tabela" not in prefs
 
     # Usuários e convite
     convite = ok(api.post("/api/usuarios", json={"email": "op@exemplo.com.br", "nome": "Op"})).json()

@@ -125,7 +125,8 @@ class Acesso:
 # Só estas chaves são aceitas (o resto é ignorado), cada uma com o seu tipo. Ficam no usuário, então valem em
 # qualquer navegador em que ele entrar.
 COLUNAS_TABELA = ("nome", "documento", "valor", "descricao", "situacao")
-PREFERENCIAS = ("aviso_2fa_dispensado", "colunas_tabela")
+PREFERENCIAS = ("aviso_2fa_dispensado", "colunas_tabela", "larguras_colunas_tabela")
+_COLUNA_LARGURA = re.compile(r"(loc:)?[a-z_]{1,40}")
 
 
 def _preferencia_valida(chave: str, valor: object) -> object | None:
@@ -137,6 +138,19 @@ def _preferencia_valida(chave: str, valor: object) -> object | None:
         ids = [c for c in valor if isinstance(c, str) and c in COLUNAS_TABELA]
         # Ordem completa e sem repetição; uma lista incompleta (versão antiga da tela) é descartada.
         return ids if sorted(ids) == sorted(COLUNAS_TABELA) else None
+    if chave == "larguras_colunas_tabela":
+        # {coluna: largura em px} das colunas que o usuário arrastou (também as do imóvel, "loc:<campo>").
+        if not isinstance(valor, dict):
+            return None
+        larguras = {
+            c: max(70, min(900, round(v)))
+            for c, v in valor.items()
+            if isinstance(c, str)
+            and _COLUNA_LARGURA.fullmatch(c)
+            and isinstance(v, int | float)
+            and not isinstance(v, bool)
+        }
+        return dict(list(larguras.items())[:40])
     return None
 
 

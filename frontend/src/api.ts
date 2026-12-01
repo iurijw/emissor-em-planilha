@@ -214,6 +214,8 @@ export interface Preferencias {
   aviso_2fa_dispensado?: boolean;
   /** Ordem das colunas da tabela de notas (arrastando o título). */
   colunas_tabela?: ColunaTabela[];
+  /** Largura (px) de cada coluna da tabela que o usuário arrastou; `null` volta às de fábrica. */
+  larguras_colunas_tabela?: Record<string, number> | null;
 }
 
 export interface Usuario {
