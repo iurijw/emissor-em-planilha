@@ -5,6 +5,7 @@ import {
   DataEditor,
   GridCellKind,
   type DataEditorRef,
+  type DrawCellCallback,
   type DrawHeaderCallback,
   type EditableGridCell,
   type GridCell,
@@ -41,10 +42,10 @@ const vazia = (): LinhaLocal => ({ chave: novaChave(), nome: "", documento: "", 
 
 // A grade é desenhada em canvas: as cores não vêm do CSS, então há uma paleta para cada tema (as mesmas de styles.css).
 const CORES_CLARO = {
-  azulTexto: "#0079AD", grafite: "#56656F", grafiteClaro: "#8795A0", erro: "#C62F24", erroFundo: "#FDECEA", aviso: "#8A5A00",
+  azulTexto: "#0079AD", grafite: "#56656F", grafiteClaro: "#8795A0", erro: "#C62F24", erroFundo: "#FDECEA", contorno: "#2A3640", aviso: "#8A5A00",
 };
 const CORES_ESCURO = {
-  azulTexto: "#5CC6F0", grafite: "#A0AFB8", grafiteClaro: "#74848E", erro: "#FF8A7E", erroFundo: "#34140F", aviso: "#F0BB55",
+  azulTexto: "#5CC6F0", grafite: "#A0AFB8", grafiteClaro: "#74848E", erro: "#FF8A7E", erroFundo: "#34140F", contorno: "#8EA1AD", aviso: "#F0BB55",
 };
 type Cores = typeof CORES_CLARO;
 const TEMA_BASE: Partial<Theme> = {
@@ -67,8 +68,10 @@ const TEMA_CLARO: Partial<Theme> = {
   bgHeader: "#F4F8FA",
   bgHeaderHasFocus: "#E7F5FC",
   bgHeaderHovered: "#EDF4F7",
-  borderColor: "#E1EBF0",
-  horizontalBorderColor: "#E8F0F4",
+  // Linhas da grade translúcidas (mesmo tom de antes sobre o fundo): por cima do contorno forte das linhas que
+  // existem (desenharCelula), não o apagam.
+  borderColor: "rgba(120, 160, 180, 0.22)",
+  horizontalBorderColor: "rgba(120, 160, 180, 0.17)",
   bgCell: "#FFFFFF",
   bgBubble: "#EEF3F6",
 };
@@ -85,8 +88,8 @@ const TEMA_ESCURO: Partial<Theme> = {
   bgHeader: "#0D151A",
   bgHeaderHasFocus: "#0D2633",
   bgHeaderHovered: "#18232A",
-  borderColor: "#233139",
-  horizontalBorderColor: "#1B262D",
+  borderColor: "rgba(120, 160, 180, 0.17)",
+  horizontalBorderColor: "rgba(120, 160, 180, 0.1)",
   bgCell: "#111A20",
   bgCellMedium: "#0D151A",
   bgBubble: "#1C2830",
@@ -782,6 +785,22 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     },
     [salvarPreferencias, toast],
   );
+  // Contorno forte nas células das linhas que existem, como a borda de uma tabela no Excel: o quadriculado claro
+  // abaixo da última linha fica só como fundo, e dá para ver onde a tabela acaba.
+  const nLinhas = linhas.length;
+  const desenharCelula = useCallback<DrawCellCallback>(
+    ({ ctx, rect, row }, desenharConteudo) => {
+      desenharConteudo();
+      if (row >= nLinhas) return;
+      ctx.save();
+      ctx.strokeStyle = cores.contorno;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width, rect.height);
+      ctx.restore();
+    },
+    [nLinhas, cores],
+  );
+
   // Arrastar a borda do título muda a largura da coluna; a nova largura fica nas preferências do usuário.
   const onColumnResize = useCallback((coluna: GridColumn, largura: number) => {
     const id = (coluna as Coluna).id;
@@ -993,6 +1012,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
             minColumnWidth={70}
             maxColumnWidth={900}
             drawHeader={desenharTitulo}
+            drawCell={desenharCelula}
             rows={linhas.length}
             getCellContent={getCellContent}
             onCellsEdited={onCellsEdited}
