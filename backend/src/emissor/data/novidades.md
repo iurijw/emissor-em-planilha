@@ -7,6 +7,10 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.23.1 (30/11/2026)
+
+- Virada do leiaute da NFS-e em produção (01/12): se a Sefin recusar a nota pelo leiaute, o sistema reenvia a mesma nota no leiaute que ela aceita, sem você precisar fazer nada.
+
 ## 0.23.0 (30/11/2026)
 
 - Nota avulsa: dá para emitir sem tomador ("Onde está o tomador?" → Não informado).
