@@ -14,7 +14,16 @@ from pathlib import Path
 
 from lxml import etree
 
-from emissor.nfse.constants import LEIAUTE_NT009, LEIAUTE_NT009_20261124, NS_NFSE, Ambiente, eh_nt009, leiaute
+from emissor.nfse import constants
+from emissor.nfse.constants import (
+    LEIAUTE_ANTERIOR,
+    LEIAUTE_NT009,
+    LEIAUTE_NT009_20261124,
+    NS_NFSE,
+    Ambiente,
+    eh_nt009,
+    leiaute,
+)
 
 XSD_BASE = Path(__file__).parent / "xsd"
 XSD_DIR = XSD_BASE / "v1_01"
@@ -38,7 +47,7 @@ def _schema(leiaute: str, nome: str) -> etree.XMLSchema:
 def leiaute_do_documento(root: etree._Element) -> str:
     """Pasta do XSD pelo primeiro ``tpAmb`` do documento (sem ``tpAmb``: produção) e pela sua data (``dhEmi`` da DPS
     ou ``dhEvento`` do pedido de evento; sem data: agora). Na NT 009, o pacote sai do próprio documento (indDest em
-    infDPS = pacote de 24/11), porque o pacote em uso muda quando a Sefin troca (``trocar_pacote_nt009``)."""
+    infDPS = pacote de 24/11), porque o pacote em uso muda quando a Sefin troca (``usar_pacote``)."""
     try:
         ambiente = Ambiente(root.findtext(f".//{{{NS_NFSE}}}tpAmb"))
     except ValueError:
@@ -57,9 +66,17 @@ def leiaute_do_documento(root: etree._Element) -> str:
             break
     pasta = leiaute(ambiente, quando)
     inf = root if etree.QName(root).localname == "infDPS" else root.find(f".//{{{NS_NFSE}}}infDPS")
-    if eh_nt009(pasta) and inf is not None:
-        return LEIAUTE_NT009_20261124 if inf.find(f"{{{NS_NFSE}}}indDest") is not None else LEIAUTE_NT009
-    return pasta
+    if inf is None:
+        return pasta
+    inicio = constants.INICIO_NT009_PRODUCAO
+    desde_nt009 = ambiente is Ambiente.HOMOLOGACAO or (quando or datetime.now(inicio.tzinfo)) >= inicio
+    if not (eh_nt009(pasta) or desde_nt009):
+        return pasta
+    # O pacote sai do próprio documento: finNFSe em infDPS só existe na NT 009 (a produção pode ter ficado no leiaute
+    # anterior depois de 01/12, ``pacotes_alternativos``) e indDest em infDPS só no pacote de 24/11.
+    if ambiente is Ambiente.PRODUCAO and inf.find(f"{{{NS_NFSE}}}finNFSe") is None:
+        return LEIAUTE_ANTERIOR
+    return LEIAUTE_NT009_20261124 if inf.find(f"{{{NS_NFSE}}}indDest") is not None else LEIAUTE_NT009
 
 
 def _validar(nome: str, doc: etree._Element | bytes, leiaute: str | None) -> list[XsdErro]:

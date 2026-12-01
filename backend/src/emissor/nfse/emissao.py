@@ -76,11 +76,10 @@ def preparar_dps(inp: DpsInput, cert: Certificado) -> tuple[str, bytes]:
 
 
 def recusa_do_pacote(err: SefinError) -> bool:
-    """A Sefin recusou a DPS pelo pacote da NT 009 (E1235 sobre o indDest: ela espera o indDest em infDPS ou o recusa
-    ali). Nada foi registrado, então a mesma DPS pode ir de novo no outro pacote (``trocar_pacote_nt009``)."""
-    return err.tipo is TipoErro.REJEICAO and any(
-        m.codigo == "E1235" and "indDest" in f"{m.descricao} {m.complemento or ''}" for m in err.mensagens
-    )
+    """A Sefin recusou a DPS por falha de esquema (E1235): ela está em outro pacote que o enviado (a Produção Restrita
+    trocou o indDest de lugar em 26 e 27/11/2026; a produção passa à NT 009 em 01/12/2026, sem cronograma formal).
+    Nada foi registrado, então a mesma DPS pode ir de novo nos outros pacotes (``pacotes_alternativos``)."""
+    return err.tipo is TipoErro.REJEICAO and any(m.codigo == "E1235" for m in err.mensagens)
 
 
 def enviar_dps(
