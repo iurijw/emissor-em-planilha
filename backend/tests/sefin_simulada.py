@@ -135,6 +135,9 @@ class SefinSimulada:
         self.servicos_nao_administrados: set[tuple[str, str]] = set()
         # pacote da NT 009 que a "Sefin" usa (None = aceita qualquer um): com outro, recusa com o E1235 real
         self.pacote_nt009: str | None = None
+        # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
+        # produção faria se não passasse à NT 009 em 01/12/2026
+        self.pacote_producao: str | None = None
         # consulta /dps só com os 42 dígitos (como a Produção Restrita desde 28/11/2026): o Id com "DPS" dá E2400
         self.dps_sem_prefixo: bool = False
         # (município, cTribNac) → cTribMun: a prefeitura cadastrou o serviço só com o desdobramento municipal
@@ -229,6 +232,16 @@ class SefinSimulada:
         recusa = self._conferir_pacote(dps)
         if recusa:
             return recusa
+        if tp_amb == "1" and self.pacote_producao:
+            erros = validar_dps(dps, self.pacote_producao)
+            if erros:
+                corpo = {
+                    "erros": [
+                        {"Codigo": "E1235", "Descricao": "Falha no esquema XML do DF-e.", "Complemento": str(erros[0])}
+                    ]
+                }
+                self.rejeicoes.append(corpo)
+                return httpx.Response(400, json=corpo)
         problema = self._conferir_documento(dps, cert, "infDPS", validar_dps)
         if problema:
             return self._rejeitar(*problema)

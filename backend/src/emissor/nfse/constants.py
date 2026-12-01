@@ -53,12 +53,20 @@ class Ambiente(StrEnum):
 # Em 26/11/2026 de manhã a Produção Restrita recusou indDest em infDPS (E1235, "esperado interm, serv") e, à tarde,
 # passou a exigi-lo (E1235, "esperado indDest", visto às 15:45 e em 27/11): a Sefin troca de pacote sem aviso. Por isso
 # o pacote da NT 009 de cada ambiente é só o ponto de partida: uma recusa E1235 sobre o indDest troca o pacote do
-# ambiente (``trocar_pacote_nt009``) e a mesma DPS é montada de novo e reenviada (``services/emissao.py``). A troca vale
+# ambiente (``usar_pacote``) e a mesma DPS é montada de novo e reenviada (``services/emissao.py``). A troca vale
 # para o processo inteiro até o servidor reiniciar.
+# Em 30/11/2026 a página "Atualizações e Implantações" do gov.br ainda não tinha a NT 009 na coluna Produção e o
+# comunicado de 29/10/2026 diz só que os releases 1 a 3 "deverão estar em produção em 01/12/2026", com cronograma formal
+# a publicar. Por isso, em produção, o pacote de 01/12 também é só o ponto de partida: um E1235 da Sefin (falha de
+# esquema, nada registrado) faz a mesma DPS ser montada e reenviada nos outros pacotes, inclusive no leiaute anterior
+# (``pacotes_alternativos``/``usar_pacote``), e o pacote aceito vale para as próximas notas até o servidor reiniciar.
 LEIAUTE_ANTERIOR = "v1_01"
 LEIAUTE_NT009 = "v1_01_nt009"
 LEIAUTE_NT009_20261124 = "v1_01_nt009_20261124"
 LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124)
+# Pacotes que a Sefin de produção pode estar usando a partir de 01/12, na ordem em que são tentados.
+LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR)
+# Pacote da produção para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda não tiver trocado).
 LEIAUTE_NT009_PRODUCAO = LEIAUTE_NT009
 INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo"))
 LEIAUTE_NT009_HOMOLOGACAO = LEIAUTE_NT009_20261124
@@ -72,18 +80,22 @@ def leiaute(ambiente: Ambiente, quando: datetime | None = None) -> str:
     return LEIAUTE_NT009_PRODUCAO if quando >= INICIO_NT009_PRODUCAO else LEIAUTE_ANTERIOR
 
 
-def trocar_pacote_nt009(ambiente: Ambiente, enviado: str) -> str | None:
-    """A Sefin recusou o pacote ``enviado`` da NT 009 (E1235 sobre o indDest): passa o ambiente ao outro pacote e
-    devolve a pasta nova (``None`` se ``enviado`` não é da NT 009)."""
+def pacotes_alternativos(ambiente: Ambiente, enviado: str) -> list[str]:
+    """Outros pacotes a tentar quando a Sefin recusa a DPS no pacote ``enviado`` por falha de esquema (E1235). Na
+    homologação só os da NT 009; na produção também o leiaute anterior (a troca de 01/12 pode atrasar)."""
+    todos = LEIAUTES_NT009 if ambiente is Ambiente.HOMOLOGACAO else LEIAUTES_PRODUCAO
+    if enviado not in todos:
+        return []
+    return [p for p in todos if p != enviado]
+
+
+def usar_pacote(ambiente: Ambiente, pasta: str) -> None:
+    """Passa o ambiente ao pacote ``pasta`` (na produção, para as DPS desde 01/12). Vale até o servidor reiniciar."""
     global LEIAUTE_NT009_HOMOLOGACAO, LEIAUTE_NT009_PRODUCAO
-    if enviado not in LEIAUTES_NT009:
-        return None
-    outro = LEIAUTE_NT009 if enviado == LEIAUTE_NT009_20261124 else LEIAUTE_NT009_20261124
     if ambiente is Ambiente.HOMOLOGACAO:
-        LEIAUTE_NT009_HOMOLOGACAO = outro
+        LEIAUTE_NT009_HOMOLOGACAO = pasta
     else:
-        LEIAUTE_NT009_PRODUCAO = outro
-    return outro
+        LEIAUTE_NT009_PRODUCAO = pasta
 
 
 def eh_nt009(pasta: str) -> bool:

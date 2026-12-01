@@ -1062,6 +1062,59 @@ def test_sefin_troca_o_pacote_da_nt009(api, sim, pfx_bytes, nfse_exemplo_bytes):
     assert sum(r["erros"][0]["Codigo"] == "E1235" for r in sim.rejeicoes) == 2
 
 
+def test_producao_segue_o_pacote_que_a_sefin_aceita(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
+    """A produção passa à NT 009 em 01/12/2026 sem cronograma formal: se a Sefin de produção ainda estiver no leiaute
+    anterior (ou em outro pacote da NT 009), a mesma DPS vai de novo no pacote que ela aceita, e as próximas notas já
+    saem nele. Quando a Sefin troca depois, a recusa E1235 leva de volta à NT 009."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from emissor.nfse import constants
+
+    monkeypatch.setattr(constants, "INICIO_NT009_PRODUCAO", datetime(2026, 1, 1, tzinfo=ZoneInfo("America/Sao_Paulo")))
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    assert api.put("/api/config", json={"ambiente": "1", "proximo_ndps_producao": 700}).status_code == 200
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    for pacote, recusas in (("v1_01", 2), ("v1_01_nt009_20261124", 2), ("v1_01_nt009", 1)):
+        sim.pacote_producao = pacote
+        antes, rejeicoes = len(sim.dps_recebidas), len(sim.rejeicoes)
+        e = _emitir(api, ids)["emissoes"][0]
+        doc = _conferir_nota(api, sim, e, documento=TOMADOR_CNPJ, valor="10.00")
+        assert doc.dps("tpAmb") == "1"
+        enviadas = sim.dps_recebidas[antes:]
+        assert len({etree.fromstring(d).find(f"{N}infDPS").get("Id") for d in enviadas}) == 1, "sempre a mesma DPS"
+        assert len(sim.rejeicoes) - rejeicoes <= recusas
+        assert constants.leiaute(constants.Ambiente.PRODUCAO) == pacote
+        # a próxima nota já sai no pacote aceito, sem recusa
+        antes = len(sim.dps_recebidas)
+        assert _emitir(api, ids)["contagem"] == {"autorizada": 1}
+        assert len(sim.dps_recebidas) == antes + 1
+
+
+def test_recusa_de_esquema_em_todos_os_pacotes(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
+    """Nenhum pacote passa (E1235 por outro motivo): a recusa original fica na nota e o pacote não muda."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from emissor.nfse import constants
+
+    monkeypatch.setattr(constants, "INICIO_NT009_PRODUCAO", datetime(2026, 1, 1, tzinfo=ZoneInfo("America/Sao_Paulo")))
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    assert api.put("/api/config", json={"ambiente": "1"}).status_code == 200
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    import sys
+
+    sim.pacote_producao = "v1_01"
+    monkeypatch.setattr(
+        sys.modules[type(sim).__module__], "validar_dps", lambda dps, pasta=None: ["falha"] if pasta else []
+    )
+    e = _emitir(api, ids)["emissoes"][0]
+    assert e["status"] == "rejeitada"
+    assert "E1235" in str(e["erro"])
+    assert constants.leiaute(constants.Ambiente.PRODUCAO) == constants.LEIAUTE_NT009
+    assert len(sim.dps_recebidas) == 3, "um envio por pacote"
+
+
 def test_producao_usa_outro_endereco_e_outra_numeracao(api, sim, pfx_bytes, nfse_exemplo_bytes):
     _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
     ids = [ln["id"] for ln in api.get("/api/tabela").json()["linhas"]]

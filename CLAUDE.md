@@ -54,6 +54,13 @@ recorrentes (escritórios de contabilidade, consultorias, prestadores com cartei
   vez. Vale também para a produção a partir de 01/12. A validação de NFS-e/DPS guardadas tira o pacote do próprio
   documento (`indDest` em `infDPS`). Testes: `test_sefin_troca_o_pacote_da_nt009` (`sim.pacote_nt009`) e as fixtures
   `pacote_20261020`/`pacote_20261124`.
+- **Produção sem cronograma formal na virada (2026-11-30):** na véspera de 01/12 o gov.br ainda não listava a NT 009 na
+  coluna Produção ("Atualizações e Implantações") e o comunicado de 29/10 só diz que os releases 1 a 3 "deverão estar em
+  produção em 01/12/2026". O reenvio no outro pacote passou a valer para **qualquer E1235** e, na produção, também para o
+  leiaute anterior (`pacotes_alternativos`/`usar_pacote` em `nfse/constants.py`): a mesma DPS é montada e reenviada em
+  cada pacote até a Sefin não recusar por esquema, e o pacote aceito vale até reiniciar. A validação de DPS/NFS-e
+  guardadas tira o leiaute do documento (`finNFSe` em `infDPS` = NT 009). Testes:
+  `test_producao_segue_o_pacote_que_a_sefin_aceita` (`sim.pacote_producao`) e `test_recusa_de_esquema_em_todos_os_pacotes`.
 - Se a Sefin rejeitar a assinatura da DPS, trocar `C14N` em `backend/src/emissor/nfse/signer.py` para C14N 1.0
   inclusiva e registrar aqui.
 - Ambientes: o sistema alterna entre **Produção Restrita (homologação)** e **Produção** nas configurações.

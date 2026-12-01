@@ -36,7 +36,7 @@ from emissor.nfse import codes, dps_builder
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.certificate import Certificado
 from emissor.nfse.client import SefinClient
-from emissor.nfse.constants import Ambiente, eh_nt009, leiaute, trocar_pacote_nt009
+from emissor.nfse.constants import Ambiente, eh_nt009, leiaute, pacotes_alternativos, usar_pacote
 from emissor.nfse.documentos import documento_valido, formatar_documento
 from emissor.nfse.dps_builder import DpsBuildError
 from emissor.nfse.emissao import (
@@ -782,44 +782,61 @@ class EmissionWorker:
                     try:
                         resultado = enviar_dps(client, id_dps, xml, **kw)
                     except SefinError as err:
-                        novo = self._outro_pacote(e, err, inp, cert, amb)
-                        if novo is None:
-                            raise
-                        resultado = enviar_dps(client, id_dps, novo, **kw)
+                        resultado = self._outro_pacote(e, err, inp, cert, amb, client, id_dps, xml, kw)
             except SefinError as err:
                 self._falha(e, err)
                 return
             self._sucesso(e, resultado)
 
     def _outro_pacote(
-        self, e: Emissao, err: SefinError, inp: DpsInput, cert: Certificado, amb: Ambiente
-    ) -> bytes | None:
-        """A Sefin trocou o pacote da NT 009 sem aviso (E1235 sobre o indDest, visto em 26 e 27/11/2026): passa o
-        ambiente ao outro pacote e monta de novo a mesma DPS (mesmo Id, número e dhEmi), que é gravada no lugar da
-        recusada. Nada foi registrado na Sefin, então não há risco de duplicidade."""
+        self,
+        e: Emissao,
+        err: SefinError,
+        inp: DpsInput,
+        cert: Certificado,
+        amb: Ambiente,
+        client: SefinClient,
+        id_dps: str,
+        xml: bytes,
+        kw: dict,
+    ) -> ResultadoEmissao:
+        """A Sefin recusou a DPS por falha de esquema (E1235): está em outro pacote que o enviado (a Produção Restrita
+        trocou o indDest de lugar sem aviso em 26 e 27/11/2026; a produção passa à NT 009 em 01/12/2026). Monta de novo
+        a mesma DPS (mesmo Id, número e dhEmi) em cada um dos outros pacotes e reenvia; o primeiro que a Sefin não
+        recusa por esquema passa a valer para o ambiente. A DPS de cada tentativa é gravada no lugar da anterior antes
+        do envio (a retomada consulta /dps pelo mesmo Id). Nada foi registrado nas recusas, então não há duplicidade."""
         if not recusa_do_pacote(err):
-            return None
+            raise err
         enviado = leiaute(amb, inp.dh_emi)
-        novo = trocar_pacote_nt009(amb, enviado)
-        if novo is None:
-            return None
-        log.warning(
-            "a Sefin recusou o pacote %s da NT 009; reenviando a DPS no pacote %s",
-            enviado,
-            novo,
-            extra={"id_dps": e.id_dps, "erro": err.as_dict()},
-        )
-        try:
-            _, xml = preparar_dps(inp, cert)
-        except (DpsBuildError, SefinError) as exc:
-            log.warning("a DPS não pôde ser montada no outro pacote: %s", exc)
-            trocar_pacote_nt009(amb, novo)  # volta ao pacote de antes; a recusa original vale
-            return None
+        for novo in pacotes_alternativos(amb, enviado):
+            usar_pacote(amb, novo)
+            try:
+                _, outro = preparar_dps(inp, cert)
+            except (DpsBuildError, SefinError) as exc:
+                log.warning("a DPS não pôde ser montada no pacote %s: %s", novo, exc)
+                continue
+            log.warning(
+                "a Sefin recusou a DPS no pacote %s (E1235); reenviando no pacote %s",
+                enviado,
+                novo,
+                extra={"id_dps": e.id_dps, "erro": err.as_dict()},
+            )
+            self._gravar_dps(e, outro)
+            try:
+                return enviar_dps(client, id_dps, outro, **kw)
+            except SefinError as err2:
+                if recusa_do_pacote(err2):
+                    continue
+                raise  # o esquema passou: este é o pacote da Sefin, e o erro (outra recusa, comunicação) vale
+        usar_pacote(amb, enviado)  # nenhum outro pacote passou: volta ao de antes e a recusa original vale
+        self._gravar_dps(e, xml)
+        raise err
+
+    def _gravar_dps(self, e: Emissao, xml: bytes) -> None:
         with sessao() as s:
             reg = s.get(Emissao, e.id)
             if reg and reg.dps_path:
                 arquivos.absoluto(reg.dps_path).write_bytes(xml)
-        return xml
 
     def _preparar(self, e: Emissao, cert: Certificado, fiscal, amb: Ambiente) -> tuple[str, bytes, DpsInput] | None:
         with sessao() as s:
