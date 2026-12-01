@@ -333,9 +333,6 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   vermelho. `parseValor` entende o "=", então a nota avulsa também aceita. As colunas passaram a ter largura ajustável
   (`onColumnResize`), com a alça ↔ desenhada na borda direita de cada título (`desenharTitulo`, acende com o mouse);
   larguras por usuário em `preferencias.larguras_colunas_tabela` (70–900 px; "Voltar as colunas ao original" limpa).
-  As células das linhas que existem têm contorno forte, como a borda de uma tabela no Excel (`desenharCelula`, cor
-  `contorno` em `CORES_CLARO/ESCURO`), e o quadriculado abaixo da última linha fica claro. As linhas da grade do tema são
-  translúcidas para não apagar esse contorno (a grade desenha as linhas por cima das células).
 - Tabela salva sozinha (debounce 500 ms, fila sequencial de PUTs); CNPJs novos são consultados automaticamente
   (uma vez por sessão) e preenchem o nome só se estiver vazio — **o nome da tabela prevalece** sobre o da Receita.
 - `index.html` servido com `Cache-Control: no-cache` (atualizações chegam aos navegadores; `/assets` tem hash).
