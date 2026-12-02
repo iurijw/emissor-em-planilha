@@ -224,3 +224,23 @@ def test_impressao_ignora_aliquotas_que_mudam():
     assert importacao_adn.impressao(a) == importacao_adn.impressao(b)
     assert importacao_adn.impressao(a) != importacao_adn.impressao(a | {"p_ret_irrf": "1.50"})
     assert importacao_adn.impressao(a | {"p_ret_irrf": "1.50"}) == importacao_adn.impressao(a | {"p_ret_irrf": "1.00"})
+
+
+def test_jeitos_de_preencher_nao_separam_tributacoes(api, adn, pfx_bytes, nfse_exemplo_bytes):
+    """Visto numa leitura real: o mesmo serviço em seis "tributações" por CST 99, piscofins ausente e NBS ausente."""
+    base = nfse_exemplo_bytes.decode()
+    sem_piscofins = base.replace("<tribFed><piscofins><CST>00</CST></piscofins></tribFed>", "")
+    cst_99 = base.replace("<CST>00</CST>", "<CST>99</CST><tpRetPisCofins>0</tpRetPisCofins>")
+    sem_nbs = base.replace("<cNBS>113022100</cNBS>", "")
+    nao_incidencia = sem_piscofins.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>4</tribISSQN>")
+    for i, xml in enumerate([base, sem_piscofins, cst_99, sem_nbs, nao_incidencia, nao_incidencia]):
+        adn.nota(_nota(xml, i, dias=i + 1))
+    adn.nota(_nota(nao_incidencia.replace("<cNBS>113022100</cNBS>", ""), 9, dias=30))
+    assert (
+        api.post("/api/certificado", files={"arquivo": ("c.pfx", pfx_bytes)}, data={"senha": SENHA_PFX}).status_code
+        == 200
+    )
+    grupos = _ler(api)["resultado"]["grupos"]
+    assert [(g["nome"], g["notas"]) for g in grupos] == [("Contabilidade", 4), ("Contabilidade · não incidência", 3)]
+    assert "Não Incidência" in grupos[1]["resumo"]
+    assert grupos[0]["tributacao"]["cst_pis_cofins"] == "00"  # a da nota mais recente

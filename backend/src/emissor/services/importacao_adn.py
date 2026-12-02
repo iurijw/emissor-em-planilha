@@ -48,7 +48,14 @@ from emissor.nfse.documentos import cnpj_valido, normalizar_documento
 from emissor.nfse.errors import SefinError
 from emissor.nfse.eventos import SITUACAO_POR_EVENTO, TIPO_EVENTO_ADN
 from emissor.nfse.locacao import de_nfse as locacao_de_nfse
-from emissor.nfse.models import CAMPOS_PERCENTUAIS, CAMPOS_TRIBUTACAO, ConfigFiscal, Tomador, tributacao_de
+from emissor.nfse.models import (
+    CAMPOS_PERCENTUAIS,
+    CAMPOS_TRIBUTACAO,
+    RETENCOES_PIS_COFINS,
+    ConfigFiscal,
+    Tomador,
+    tributacao_de,
+)
 from emissor.nfse.tributos import pct
 from emissor.nfse.xml_reader import NFSeDoc, NfseXmlError, extrair_padroes, extrair_tomador
 from emissor.services import certificado as cert_service
@@ -91,16 +98,25 @@ def _cursor_id(cnpj: str) -> str:
     return f"importacao-{cnpj}"
 
 
-def impressao(t: dict[str, Any]) -> str:
+# Preenchidos de jeitos diferentes por cada emissor (o Emissor Web antigo mandava CST 99 e ``tpRetPisCofins`` 0, outros
+# omitem o grupo ``piscofins``) sem mudar a forma de tributar: no lugar deles, só o que é retido e se há alíquota.
+_PIS_COFINS = {"cst_pis_cofins", "tp_ret_pis_cofins"}
+
+
+def impressao(t: dict[str, Any], *, sem: tuple[str, ...] = ()) -> str:
     """O que separa uma tributação da outra (hash curto, estável)."""
-    chave = {}
+    chave: dict[str, Any] = {}
     for k in CAMPOS_TRIBUTACAO:
         v = t.get(k)
+        if k in sem or k in _PIS_COFINS:
+            continue
         if k in _VARIAVEIS:
-            if k.startswith("p_ret_"):
+            if k.startswith("p_ret_") or k in ("p_aliq_pis", "p_aliq_cofins"):
                 chave[k] = bool(pct(v))
             continue
         chave[k] = None if v in ("", None, False) else str(v)
+    pis, cofins, _csll = RETENCOES_PIS_COFINS.get(t.get("tp_ret_pis_cofins") or "", (False, False, None))
+    chave["pis_cofins_retidos"] = [pis, cofins]
     return hashlib.sha256(json.dumps(chave, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -375,6 +391,7 @@ class Leitor:
         """Tributações propostas, clientes e linhas sugeridas (None antes de qualquer leitura com notas)."""
         if self.em_andamento() or not self._notas:
             return None
+        self._juntar_sem_nbs()
         notas = {c: n for c, n in self._notas.items() if c not in self._canceladas}
         self.estado.canceladas = len(self._notas) - len(notas)
         if not notas:
@@ -399,8 +416,8 @@ class Leitor:
             grupos.append(
                 {
                     "chave": chave,
-                    "nome": existentes.get(chave) or _nome(g.tributacao),
-                    "resumo": _resumo(g.tributacao),
+                    "nome": existentes.get(chave) or _nome(g.tributacao, g.fiscal.get("c_mun_emissor")),
+                    "resumo": _resumo(g.tributacao, g.fiscal.get("c_mun_emissor")),
                     "notas": len(lista),
                     "recentes": recentes,
                     "clientes": len({n.tomador for n in lista if n.tomador}),
@@ -427,6 +444,25 @@ class Leitor:
             "clientes_novos": novos,
             "linhas": len(self._linhas(notas, limite_recente)),
         }
+
+    def _juntar_sem_nbs(self) -> None:
+        """Notas de antes do NBS obrigatório entram na tributação igual que tem o NBS (a com mais notas)."""
+        com_nbs: dict[str, str] = {}
+        contagem: dict[str, int] = {}
+        for n in self._notas.values():
+            contagem[n.grupo] = contagem.get(n.grupo, 0) + 1
+        for chave, g in sorted(self._grupos.items(), key=lambda kv: contagem.get(kv[0], 0)):
+            if g.tributacao.get("c_nbs"):
+                com_nbs[impressao(g.tributacao, sem=("c_nbs",))] = chave
+        destino = {
+            chave: alvo
+            for chave, g in self._grupos.items()
+            if not g.tributacao.get("c_nbs") and (alvo := com_nbs.get(impressao(g.tributacao, sem=("c_nbs",))))
+        }
+        for n in self._notas.values():
+            n.grupo = destino.get(n.grupo, n.grupo)
+        for chave in destino:
+            del self._grupos[chave]
 
     def _linhas(self, notas: dict[str, _Nota], limite: str) -> list[dict[str, Any]]:
         """Última nota de cada cliente (e imóvel, no aluguel) nos últimos meses."""
@@ -549,7 +585,7 @@ def _config(fiscal: dict | None) -> ConfigFiscal | None:
         return None
 
 
-def _nome(t: dict[str, Any]) -> str:
+def _nome(t: dict[str, Any], prestador: str | None = None) -> str:
     """Nome sugerido: o serviço da lista nacional e o que distingue a tributação."""
     s = codes.servico(t.get("c_trib_nac"))
     nome = (s or {}).get("subitem_descricao") or (s or {}).get("descricao") or f"Serviço {t.get('c_trib_nac') or ''}"
@@ -563,15 +599,24 @@ def _nome(t: dict[str, Any]) -> str:
         extras.append("exportação")
     elif t.get("trib_issqn") == "2":
         extras.append("imune")
+    elif t.get("trib_issqn") == "4":
+        extras.append("não incidência")
+    if t.get("c_loc_prestacao") and t.get("c_loc_prestacao") != prestador:
+        m = codes.municipio(t["c_loc_prestacao"])
+        extras.append(f"em {m[0]}" if m else "outro município")
     return " · ".join([nome, *extras])[:60]
 
 
-def _resumo(t: dict[str, Any]) -> str:
+def _resumo(t: dict[str, Any], prestador: str | None = None) -> str:
     partes = [str(t.get("c_trib_nac") or "")]
     if t.get("c_nbs"):
         partes.append(f"NBS {t['c_nbs']}")
     if t.get("c_trib_mun"):
         partes.append(f"código municipal {t['c_trib_mun']}")
+    if t.get("trib_issqn") not in (None, "", "1"):
+        partes.append(codes.descricao(codes.TRIB_ISSQN, t.get("trib_issqn")) or "")
+    if t.get("c_loc_prestacao") and t.get("c_loc_prestacao") != prestador:
+        partes.append(f"prestado em {codes.municipio_uf(t['c_loc_prestacao']) or t['c_loc_prestacao']}")
     partes.append(trib_service.resumo(t).split(", ", 1)[-1])
     return " · ".join(p for p in partes if p)
 
