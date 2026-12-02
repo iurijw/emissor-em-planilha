@@ -323,6 +323,9 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
     local via HTTP**. Colagem própria: `keybindings={{paste:false}}` + listener de `paste` lendo `e.clipboardData`
     (`parseTSV` trata aspas/quebras do Excel). Colar além da última linha cria linhas.
   - Canvas: fontes precisam carregar antes do desenho (`document.fonts.ready` → remonta a grade).
+- **Enter vai para a direita** (2026-12-02, pedido do Iuri): depois de digitar numa célula, Enter leva à célula da direita
+  (na última coluna, à primeira da linha de baixo), como o Tab. A grade move para baixo sozinha; `aoTerminarEdicao`
+  (`onFinishedEditing`) troca a seleção no mesmo ciclo. Com faixa selecionada (preencher várias) fica o padrão.
 - **Desfazer/refazer** (2026-11-02): Ctrl+Z / Ctrl+Y (ou Ctrl+Shift+Z) com o foco na grade, e botões na barra.
   Cada `alterar(fn, rotulo)` guarda a tabela inteira de antes (até 100 passos, por aba; trocar de aba limpa); desfazer
   envia esse estado no `PUT /api/tabela` como qualquer edição. Nome vindo da Receita (`rotulo` null) não entra no
