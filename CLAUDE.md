@@ -289,6 +289,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `GET /api/emissoes?status&ambiente&de&ate&q&lote_id&pagina`, `GET /api/emissoes/{id}`, `.../xml`, `.../pdf`, `POST /api/emissoes/zip` (ids), `GET /api/emissoes/zip?conteudo=` (todas as do filtro, até 20.000), `POST /api/emissoes/{id}/verificar`, `POST /api/emissoes/excluir` (ids; só notas não emitidas) | emissões |
 | `POST /api/emissoes/{id}/cancelar` `{c_motivo, x_motivo}`, `POST /api/emissoes/{id}/situacao`, `GET /api/emissoes/{id}/eventos/{evento_id}/xml` | cancelamento e eventos |
 | `GET /api/sincronizacao`, `POST /api/sincronizacao?forcar=` | situação das notas pelo ADN (segundo plano) |
+| `GET/POST /api/importacao-adn` `{modo: completa\|novas, cnpj?}`, `POST /api/importacao-adn/parar`, `POST /api/importacao-adn/aplicar` `{grupos, padrao, clientes, linhas}` (admin da empresa) | tributações e clientes das notas já emitidas, lidas no ADN de produção |
 | `POST /api/logs/cliente`, `GET /api/diagnostico` | logs do frontend e ZIP de diagnóstico |
 | `GET /api/assinatura`, `POST /api/assinatura/confirmar\|recusar` (hospedagem: aceite no fim do teste) | assinatura |
 | `GET /api/atualizacoes`, `PUT /api/atualizacoes/automatica`, `POST /api/atualizacoes/aplicar` (admin, só `iniciar.bat`) | versão e atualizações |
@@ -634,6 +635,29 @@ XSD `v1_01_nt009`, Anexo I da Produção Restrita (2026-10-20, aba RN DPS_NFS-e)
 - DANFSe: a inscrição imobiliária cai para a de `gUnidImob`. `sefin_simulada.py` recusa E0532/E0937/E0433/E0902 e
   calcula a base do IBS/CBS com os ajustes do imóvel.
 - Fora: mais de uma unidade imobiliária por nota, `bensMoveis`, cIndOp 0202xx–0204xx (cessão de direitos, obras).
+
+### Tributações pelas notas do Ambiente Nacional (2026-12-02)
+
+Pedido do Iuri: no onboarding (passo "Notas anteriores", ao lado dos XMLs e da digitação) e em Configurações →
+Tributações ("Buscar nas notas já emitidas"), ler as notas da empresa na distribuição do ADN e propor as tributações.
+- `services/importacao_adn.py` (`Leitor`, um por empresa, thread em segundo plano; a tela consulta a cada 1 s): sempre
+  o **ADN de produção** (a Produção Restrita não tem o histórico real), `GET /DFe/{NSU}?lote=true&cnpjConsulta=` só
+  leitura, 1 s entre páginas, no máximo 200 páginas (10.000 documentos) por leitura, para no 404 E2220 ou numa recusa
+  (E2245 sem procuração: guarda o que leu). Cursor próprio (`sincronizacao_adn` id `importacao-<CNPJ>`): cada leitor
+  do ADN tem o seu NSU, então o sistema do contador lendo ao mesmo tempo não interfere. Limites próprios (o ADN não
+  documenta, e na NF-e consulta repetida gera "consumo indevido"): 2 min entre leituras, leitura completa repetida só
+  depois de 24 h, nunca junto da sincronização da situação (que espera a importação). "Só as novas" parte do cursor.
+- Notas recebidas de fornecedores (prestador ≠ empresa) e canceladas/substituídas (eventos do lote) ficam fora. Nada
+  das notas é gravado (nem XML); só o resultado em memória até aplicar.
+- Agrupamento por `impressao`: os `CAMPOS_TRIBUTACAO` sem os percentuais que mudam (alíquota do ISS, % do Simples,
+  retenções só pela presença); a tributação do grupo é a da nota mais recente. Padrão = a mais usada nos últimos 3
+  meses; grupos só com notas de mais de 12 meses vêm desmarcados; os iguais a uma tributação cadastrada vêm "já
+  cadastrada"; os que `coerencia` recusa vêm "revisar".
+- `aplicar`: cria as tributações marcadas (nome editável; recusa nome repetido com rollback), cadastra os clientes
+  (`de_tomador`, origem `adn`) e, no onboarding, devolve `fiscal` e `linhas_sugeridas` (última nota de cada cliente
+  nos últimos 3 meses, com `tributacao_id` fora da padrão). `concluir_onboarding` cria uma aba por tributação das linhas.
+  Na primeira leitura sem notas de produção no sistema, o cursor da sincronização (`1:<CNPJ>`) começa onde a leitura
+  terminou (não relê as mesmas notas). Testes: `test_importacao_adn.py` (ADN simulado por `MockTransport`).
 
 ### Regras da prefeitura (2026-11-15)
 
@@ -1172,6 +1196,7 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-11-17 | "Arredondar os centavos sempre para cima" por imposto (`arredondar_cima`: IRRF, CSLL, CP, contribuições digitadas e a parte retida de PIS/COFINS somada no `vRetCSLL`), desligado por padrão; `vPis`/`vCofins` continuam meio para cima | Pedido do Iuri; a Sefin exige `vPis`/`vCofins` = base x alíquota (E0694/E0696), os retidos só precisam ficar abaixo do valor |
 | 2026-11-17 | Preferências por usuário no servidor (`usuario.preferencias_json`): aviso do 2FA dispensado e ordem das colunas da tabela (arrastar); tributação da aba trocada pela barra da tabela; cópia de nota emitida e histórico discreto (ícone) na nota avulsa, sem copiar obra/evento; excluir da lista de emissões as notas não emitidas (recusada, não enviada ou erro sem Id da DPS; a com erro depois do envio pede "Verificar na Sefin" antes), mantendo o XML da DPS e os logs; nome da tributação padrão em `configuracao.tributacao_padrao_nome` (vazio = "Tributação padrão"; sem repetir o nome de outra) e "Copiar" em cada tributação (abre uma nova com os mesmos campos) | Pedido do Iuri (melhorias da emissão) |
 | 2026-11-25 | Locação de imóveis (99.03) pelo grupo `imovel` da NT 009, na planilha (colunas do imóvel na aba com tributação de locação) e na nota avulsa; valor da nota = parte do locador, parcelas fora da base digitadas pelo valor total; uma unidade por nota; planilha das notas com base, IBS e CBS | Pedido do Iuri: notas de aluguel obrigatórias em 01/01/2027 (eram 01/12/2026) e um cliente que emite ~60 por mês em lote |
+| 2026-12-02 | Tributações e clientes lidos das notas no ADN de produção (onboarding e Configurações), com cursor próprio, 2 min entre leituras, 24 h para reler tudo e nunca junto da sincronização; nada das notas é gravado | Pedido do Iuri: configurar sem juntar XMLs; o ADN não documenta limite, então o sistema se limita sozinho |
 | 2026-11-27 | Escolher "sou procurador da empresa" já na configuração inicial e em Configurações → Certificado digital, com uma empresa só; desligado na hospedagem por `EMISSOR_PROCURACAO` | Pedido do Iuri: numa instalação própria não dava para começar como procurador; na hospedagem liga quando ele pedir |
 | 2026-11-22 | Logo nova: três folhas em lote (#B3E0F3, #66C1E7, #0098D7) com a grade vazada atravessando as três e o canto dobrado preto (claro no escuro); `logo.svg`, `Logo` em `ui.tsx`, `sw.js`, `favicon.png` e `docs/img/logo.png` | Pedido do Iuri: a anterior parecia básica; conceito gerado no Higgsfield e redesenhado à mão |
 | 2026-11-26 | Terceiro leiaute (`v1_01_nt009_20261124`) só para a homologação desde 25/11; produção segue no pacote de 20/10 a partir de 01/12 | A Produção Restrita trocou o pacote em 25/11 (indDest obrigatório em infDPS) e a DPS antiga passou a ser recusada; não há pacote de produção publicado para saber qual vale em 01/12 |
