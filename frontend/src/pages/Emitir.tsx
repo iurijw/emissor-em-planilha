@@ -671,6 +671,23 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [aplicarEdicoes],
   );
 
+  // Enter depois de digitar numa célula vai para a da direita (pedido do Iuri), como Tab; na
+  // última coluna, para a primeira da linha de baixo. A grade já moveu a seleção para baixo:
+  // esta troca vem depois, no mesmo ciclo, e prevalece. Com faixa selecionada fica o padrão.
+  const aoTerminarEdicao = useCallback((_valor: GridCell | undefined, [mx, my]: Item) => {
+    if (mx !== 0 || my !== 1) return;
+    const atual = selecaoRef.current.current;
+    if (!atual || atual.range.width * atual.range.height > 1) return;
+    const [c, r] = atual.cell;
+    const [nc, nr] = c < colunasRef.current.length - 1 ? [c + 1, r] : [0, r + 1];
+    setSelecao({
+      current: { cell: [nc, nr], range: { x: nc, y: nr, width: 1, height: 1 }, rangeStack: [] },
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.empty(),
+    });
+    grade.current?.scrollTo(nc, nr);
+  }, []);
+
   // Colar do Excel: cria linhas novas se o bloco colado passar do fim da tabela.
   const colar = useCallback(
     (alvo: Item, valores: readonly (readonly string[])[]) => {
@@ -996,6 +1013,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
             rows={linhas.length}
             getCellContent={getCellContent}
             onCellsEdited={onCellsEdited}
+            onFinishedEditing={aoTerminarEdicao}
             keybindings={{ paste: false }}
             provideEditor={provideEditor}
             onDelete={onDelete}
