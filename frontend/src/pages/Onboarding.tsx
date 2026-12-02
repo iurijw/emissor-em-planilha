@@ -7,6 +7,7 @@ import { ehEnter, ErroCaixa, Logo, Spinner } from "../ui";
 import { nomeEmpresa, SairDaEmpresaNova } from "../components/Empresas";
 import { LinkSuporte } from "../components/Suporte";
 import { acessoCompleto, acessoSugerido, donoDoCertificado, EscolhaAcesso } from "../components/Procuracao";
+import { aCriar, AndamentoAdn, ErroAdn, grupoParaEnvio, PropostaAdn, ResumoAdn, useEscolhaAdn, useLeituraAdn } from "../components/NotasAdn";
 
 const PASSOS = ["Certificado digital", "Notas anteriores", "Dados da empresa", "Tributação padrão", "Ambiente e numeração", "Revisão"];
 
@@ -96,6 +97,12 @@ export function Onboarding({ status }: { status: Status }) {
   const [proximo, setProximo] = useState("1");
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Passo "Notas anteriores": de onde vêm os padrões (Ambiente Nacional, XMLs ou à mão).
+  const [fonte, setFonte] = useState<"adn" | "xml" | "mao">("adn");
+  const { leitura: leituraAdn, iniciar: iniciarAdn, parar: pararAdn } = useLeituraAdn(passo === 1 && fonte === "adn");
+  const resultadoAdn = leituraAdn?.resultado ?? null;
+  const [escolhaAdn, setEscolhaAdn] = useEscolhaAdn(resultadoAdn);
+  const [clientesAdn, setClientesAdn] = useState(true);
 
   async function executar(fn: () => Promise<void>) {
     setErro(null);
@@ -136,6 +143,19 @@ export function Onboarding({ status }: { status: Status }) {
       );
       setImportacao({ notas: r.notas_lidas, clientes: r.clientes, linhas: r.linhas_sugeridas, erros: r.erros });
       setFiscal({ ...r.fiscal, cnpj: r.fiscal.cnpj || (procuracao ? cnpjEmpresa : "") });
+    });
+
+  // Cria as tributações marcadas e cadastra os clientes; a padrão segue para os próximos passos.
+  const aplicarAdn = () =>
+    executar(async () => {
+      if (!resultadoAdn || !escolhaAdn) return;
+      const r = await api.post<{ fiscal: Fiscal; clientes: Cliente[]; linhas_sugeridas: Linha[]; notas_lidas: number; tributacoes_criadas: number }>(
+        "/api/importacao-adn/aplicar",
+        { grupos: grupoParaEnvio(resultadoAdn, escolhaAdn, true), padrao: escolhaAdn.padrao, clientes: clientesAdn, linhas: usarLinhas },
+      );
+      setImportacao({ notas: r.notas_lidas, clientes: r.clientes, linhas: r.linhas_sugeridas, erros: [] });
+      setFiscal({ ...r.fiscal, cnpj: procuracao ? cnpjEmpresa : r.fiscal.cnpj });
+      setPasso(2);
     });
 
   const irParaPadroes = () =>
@@ -270,47 +290,127 @@ export function Onboarding({ status }: { status: Status }) {
           <>
             <h1 className="titulo">Notas já emitidas</h1>
             <p className="subtitulo">
-              Envie os XMLs das NFS-e que {procuracao ? `a empresa ${formatarDocumento(cnpjEmpresa)}` : "a empresa"} já emitiu. Deles saem os dados da empresa, a tributação padrão (código do serviço,
-              tributos) e o cadastro dos clientes com endereço. Pode pular se preferir preencher à mão.
+              Das notas que {procuracao ? `a empresa ${formatarDocumento(cnpjEmpresa)}` : "a empresa"} já emitiu saem os dados da empresa, as
+              tributações (código do serviço, ISS, retenções) e o cadastro dos clientes com endereço. Escolha de onde buscar.
             </p>
             <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 16 }}>
-              <ZonaArquivo aceitar=".xml" multiplo titulo="Escolha ou arraste os XMLs" dica="Pode selecionar vários de uma vez" onArquivos={importarXmls} />
-              {ocupado && (
-                <p className="carregando">
-                  <Spinner /> Lendo as notas…
-                </p>
+              {!(fonte === "adn" && (leituraAdn?.estado.em_andamento || resultadoAdn)) && (
+                <fieldset className="acesso-escolha">
+                  <legend>Como você quer começar?</legend>
+                  <div className="adn-ops">
+                    <label className="acesso-op">
+                      <input type="radio" name="fonte" checked={fonte === "adn"} onChange={() => setFonte("adn")} />
+                      <strong>Buscar no Ambiente Nacional</strong>
+                      <span>O sistema lê, com o certificado, as notas que a empresa já emitiu na NFS-e Nacional. Só leitura: nada é emitido nem alterado.</span>
+                      <em className="selo-padrao">recomendado</em>
+                    </label>
+                    <label className="acesso-op">
+                      <input type="radio" name="fonte" checked={fonte === "xml"} onChange={() => setFonte("xml")} />
+                      <strong>Enviar os XMLs</strong>
+                      <span>Escolha ou arraste os arquivos XML de notas já emitidas, baixados do portal ou de outro sistema.</span>
+                    </label>
+                    <label className="acesso-op">
+                      <input type="radio" name="fonte" checked={fonte === "mao"} onChange={() => setFonte("mao")} />
+                      <strong>Preencher à mão</strong>
+                      <span>Para quem ainda não emitiu nenhuma nota ou prefere digitar tudo.</span>
+                    </label>
+                  </div>
+                </fieldset>
               )}
-              {importacao && (
+              {fonte === "adn" && !leituraAdn?.estado.em_andamento && !resultadoAdn && (
                 <div className="folha">
-                  <p style={{ margin: 0 }}>
-                    <b className="num">{importacao.notas}</b> nota(s) lida(s) · <b className="num">{importacao.clientes.length}</b>{" "}
-                    cliente(s) cadastrado(s).
+                  <p className="adn-nota">
+                    Vamos ler as notas da empresa <b className="num">{formatarDocumento(procuracao ? cnpjEmpresa : cert?.cnpj ?? "")}</b> no Ambiente
+                    Nacional de <b>produção</b> (é onde estão as notas de verdade), mesmo que você vá começar em homologação. Leva de alguns
+                    segundos a poucos minutos, conforme a quantidade de notas.
                   </p>
-                  {importacao.erros.length > 0 && (
-                    <div className="aviso" style={{ marginTop: 12 }}>
-                      <div>
-                        <strong>Arquivos ignorados</strong>
-                        <ul>
-                          {importacao.erros.map((e) => (
-                            <li key={e.arquivo}>
-                              {e.arquivo}: {e.erro}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  )}
-                  {importacao.linhas.length > 0 && (
-                    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 14 }}>
-                      <input type="checkbox" checked={usarLinhas} onChange={(e) => setUsarLinhas(e.target.checked)} />
+                  <p className="adn-nota" style={{ marginTop: 8 }}>
+                    As notas que a empresa <b>recebeu</b> de fornecedores também aparecem lá; elas são ignoradas e não ficam guardadas.
+                  </p>
+                </div>
+              )}
+              {fonte === "adn" && leituraAdn?.estado.em_andamento && <AndamentoAdn estado={leituraAdn.estado} parar={() => executar(pararAdn)} />}
+              {fonte === "adn" && leituraAdn && !leituraAdn.estado.em_andamento && <ErroAdn estado={leituraAdn.estado} />}
+              {fonte === "adn" && leituraAdn && resultadoAdn && escolhaAdn && !leituraAdn.estado.em_andamento && (
+                <>
+                  <ResumoAdn estado={leituraAdn.estado} resultado={resultadoAdn} />
+                  <div className="folha">
+                    <h3 className="secao-titulo">Tributações encontradas</h3>
+                    <p className="adn-nota">
+                      Duas notas ficam na mesma tributação quando o serviço, o ISS, as retenções e o IBS/CBS são iguais. A alíquota e o percentual
+                      aproximado dos tributos vêm da nota mais recente. A padrão é a mais usada nos últimos 3 meses.
+                    </p>
+                    <PropostaAdn resultado={resultadoAdn} escolha={escolhaAdn} onEscolha={setEscolhaAdn} inicial />
+                  </div>
+                  <div className="folha">
+                    <h3 className="secao-titulo">Clientes e tabela</h3>
+                    <label className="adn-check">
+                      <input type="checkbox" checked={clientesAdn} onChange={(e) => setClientesAdn(e.target.checked)} />
                       <span>
-                        Montar a tabela de emissão com estes {importacao.linhas.length} clientes, usando o valor e a descrição
-                        da última nota de cada um
-                        {importacao.linhas.some((l) => l.locacao) ? " (e o imóvel de cada aluguel)" : ""}.
+                        Cadastrar os <b className="num">{resultadoAdn.clientes}</b> clientes com o endereço da nota mais recente de cada um.
                       </span>
                     </label>
+                    {resultadoAdn.linhas > 0 && (
+                      <label className="adn-check">
+                        <input type="checkbox" checked={usarLinhas} onChange={(e) => setUsarLinhas(e.target.checked)} />
+                        <span>
+                          Montar a tabela de emissão com as <b className="num">{resultadoAdn.linhas}</b> linhas dos clientes que tiveram nota nos últimos 3
+                          meses, usando o valor e a descrição da última nota de cada um (uma aba por tributação).
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button className="btn btn--pequeno" disabled={ocupado} onClick={() => executar(() => iniciarAdn("completa", procuracao ? cnpjEmpresa : undefined))}>
+                      Buscar de novo
+                    </button>
+                    <button className="btn btn--pequeno btn--fantasma" onClick={() => setFonte("xml")}>
+                      Enviar os XMLs em vez disso
+                    </button>
+                  </div>
+                </>
+              )}
+              {fonte === "xml" && (
+                <>
+                  <ZonaArquivo aceitar=".xml" multiplo titulo="Escolha ou arraste os XMLs" dica="Pode selecionar vários de uma vez" onArquivos={importarXmls} />
+                  {ocupado && (
+                    <p className="carregando">
+                      <Spinner /> Lendo as notas…
+                    </p>
                   )}
-                </div>
+                  {importacao && (
+                    <div className="folha">
+                      <p style={{ margin: 0 }}>
+                        <b className="num">{importacao.notas}</b> nota(s) lida(s) · <b className="num">{importacao.clientes.length}</b>{" "}
+                        cliente(s) cadastrado(s).
+                      </p>
+                      {importacao.erros.length > 0 && (
+                        <div className="aviso" style={{ marginTop: 12 }}>
+                          <div>
+                            <strong>Arquivos ignorados</strong>
+                            <ul>
+                              {importacao.erros.map((e) => (
+                                <li key={e.arquivo}>
+                                  {e.arquivo}: {e.erro}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
+                      {importacao.linhas.length > 0 && (
+                        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 14 }}>
+                          <input type="checkbox" checked={usarLinhas} onChange={(e) => setUsarLinhas(e.target.checked)} />
+                          <span>
+                            Montar a tabela de emissão com estes {importacao.linhas.length} clientes, usando o valor e a descrição
+                            da última nota de cada um
+                            {importacao.linhas.some((l) => l.locacao) ? " (e o imóvel de cada aluguel)" : ""}.
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
               <ErroCaixa erro={erro} />
             </div>
@@ -318,9 +418,29 @@ export function Onboarding({ status }: { status: Status }) {
               <button className="btn btn--grande" onClick={() => setPasso(0)}>
                 Voltar
               </button>
-              <button className="btn btn--primario btn--grande" disabled={ocupado} onClick={irParaPadroes}>
-                {importacao ? "Continuar" : "Pular e preencher à mão"}
-              </button>
+              {fonte === "adn" && !resultadoAdn && (
+                <button
+                  className="btn btn--primario btn--grande"
+                  disabled={ocupado || Boolean(leituraAdn?.estado.em_andamento)}
+                  onClick={() => executar(() => iniciarAdn("completa", procuracao ? cnpjEmpresa : undefined))}
+                >
+                  {ocupado && <Spinner />} {leituraAdn?.estado.erro ? "Tentar de novo" : "Buscar minhas notas"}
+                </button>
+              )}
+              {fonte === "adn" && resultadoAdn && escolhaAdn && !leituraAdn?.estado.em_andamento && (
+                <button className="btn btn--primario btn--grande" disabled={ocupado} onClick={aplicarAdn}>
+                  {ocupado && <Spinner />}{" "}
+                  {(() => {
+                    const n = aCriar(resultadoAdn, escolhaAdn, true).length;
+                    return n ? `Criar ${n + 1} tributações e continuar` : "Usar esta tributação e continuar";
+                  })()}
+                </button>
+              )}
+              {fonte !== "adn" && (
+                <button className="btn btn--primario btn--grande" disabled={ocupado} onClick={irParaPadroes}>
+                  {importacao ? "Continuar" : fonte === "mao" ? "Continuar" : "Pular e preencher à mão"}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -329,7 +449,7 @@ export function Onboarding({ status }: { status: Status }) {
           <>
             <h1 className="titulo">Dados da empresa</h1>
             <p className="subtitulo">
-              Vão em toda nota como prestador do serviço. {importacao ? "Vieram da nota mais recente enviada; confira." : ""}
+              Vão em toda nota como prestador do serviço. {importacao ? (fonte === "adn" ? "Vieram das notas do Ambiente Nacional; confira." : "Vieram da nota mais recente enviada; confira.") : ""}
             </p>
             <div className="folha" style={{ marginTop: 24 }}>
               <CamposEmpresa valor={fiscal} onChange={setFiscal} />
@@ -357,7 +477,7 @@ export function Onboarding({ status }: { status: Status }) {
           <>
             <h1 className="titulo">Tributação padrão</h1>
             <p className="subtitulo">
-              Serviço e tributos das notas. {importacao ? "Vieram da nota mais recente enviada; confira." : ""} Tomador, valor
+              Serviço e tributos das notas. {importacao ? (fonte === "adn" ? "Vieram das notas do Ambiente Nacional; confira." : "Vieram da nota mais recente enviada; confira.") : ""} Tomador, valor
               e descrição vêm de cada linha da tabela. Depois, em Configurações, dá para criar outras tributações para
               clientes com tributação diferente.
             </p>

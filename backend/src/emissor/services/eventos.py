@@ -346,6 +346,11 @@ class Sincronizador:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 return self._estado.as_dict() | {"motivo": "em_andamento"}
+            from emissor.services import importacao_adn
+
+            if importacao_adn.leitor().em_andamento():
+                # Uma leitura do ADN por vez por empresa (a busca das notas já emitidas está lendo agora).
+                return self.estado() | {"motivo": "em_andamento"}
             ultima = self._ultima_execucao()
             intervalo = self.INTERVALO_MINIMO if forcar else self.INTERVALO_AUTOMATICO
             if ultima and agora() - ultima < intervalo:

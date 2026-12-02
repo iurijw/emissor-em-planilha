@@ -27,6 +27,7 @@ from emissor.api import (
     routes_emissoes,
     routes_empresas,
     routes_entrada,
+    routes_importacao,
     routes_integracoes,
     routes_tabela,
     routes_tributacao,
@@ -235,6 +236,7 @@ def create_app(iniciar_worker: bool = True) -> FastAPI:
     app.include_router(routes_config.router, prefix="/api", dependencies=logado)
     app.include_router(routes_tabela.router, prefix="/api", dependencies=logado)
     app.include_router(routes_tributacao.router, prefix="/api", dependencies=logado)
+    app.include_router(routes_importacao.router, prefix="/api", dependencies=logado)
     app.include_router(routes_emissoes.router, prefix="/api", dependencies=logado)
     app.include_router(routes_empresas.router, prefix="/api", dependencies=logado)
     app.include_router(routes_integracoes.router, prefix="/api", dependencies=logado)

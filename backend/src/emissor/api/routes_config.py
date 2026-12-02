@@ -21,7 +21,7 @@ from sqlmodel import func, select
 from emissor import atualizacoes, auth, config, empresas, suporte
 from emissor.api.deps import AdminAtual, AdminEmpresa, UsuarioAtual
 from emissor.api.serial import CAMPOS_FISCAIS, cliente_dict, fiscal_dict
-from emissor.db import Cliente, Emissao, LinhaTabela, Lote, agora, obter_config, sessao
+from emissor.db import Aba, Cliente, Emissao, LinhaTabela, Lote, Tributacao, agora, obter_config, sessao
 from emissor.logging_setup import get_context
 from emissor.nfse import codes
 from emissor.nfse.client import SefinClient
@@ -335,10 +335,20 @@ def concluir_onboarding(entrada: ConcluirOnboarding, admin: AdminEmpresa) -> dic
         if entrada.linhas and not s.exec(select(LinhaTabela)).first():
             # Já na primeira aba: sem ela, as consultas da tela que chegam juntas criavam duas abas "Notas".
             aba_id = trib_service.garantir_abas(s)[0].id
+            # Linhas da busca no Ambiente Nacional trazem a tributação da última nota do cliente: uma aba por
+            # tributação (as da tributação padrão ficam na primeira).
+            abas_por_trib: dict[int, int] = {}
+            for ln in entrada.linhas:
+                tid = ln.get("tributacao_id")
+                if isinstance(tid, int) and tid not in abas_por_trib and (t := s.get(Tributacao, tid)):
+                    aba = Aba(nome=t.nome[:40], ordem=len(abas_por_trib) + 1, tributacao_id=t.id)
+                    s.add(aba)
+                    s.flush()
+                    abas_por_trib[tid] = aba.id
             for i, ln in enumerate(entrada.linhas):
                 s.add(
                     LinhaTabela(
-                        aba_id=aba_id,
+                        aba_id=abas_por_trib.get(ln.get("tributacao_id"), aba_id),
                         ordem=i,
                         nome=str(ln.get("nome") or ""),
                         documento=normalizar_documento(str(ln.get("documento") or "")) or "",

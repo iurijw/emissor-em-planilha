@@ -1326,3 +1326,43 @@ dialog.atualizando { max-width: 420px; padding: 24px; text-align: center; displa
 .acesso-atual > p { margin: 0; max-width: 72ch; font-size: 0.8438rem; line-height: 1.55; text-wrap: pretty; }
 .acesso-atual__acoes { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 640px) { .acesso-escolha__ops { grid-template-columns: 1fr; } }
+
+/* Notas já emitidas lidas no Ambiente Nacional (components/NotasAdn.tsx) */
+.adn-ops { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 12px; }
+.adn-ops .acesso-op em { grid-column: 2; font-style: normal; justify-self: start; margin-top: 6px; }
+.adn-nota { margin: 0; color: var(--grafite); font-size: 0.8125rem; line-height: 1.55; max-width: 72ch; text-wrap: pretty; }
+.adn-nota b { color: var(--tinta); }
+.adn-lendo { margin: 0; display: flex; gap: 8px; align-items: center; color: var(--grafite); }
+.adn-lendo b { color: var(--tinta); }
+.adn-progresso { height: 8px; border-radius: 4px; margin: 14px 0 10px; background: repeating-linear-gradient(-45deg, var(--azul) 0 8px, var(--azul-hover) 8px 16px); background-size: 200% 100%; animation: adn-andando 1.2s linear infinite; }
+@keyframes adn-andando { to { background-position: -45px 0; } }
+@media (prefers-reduced-motion: reduce) { .adn-progresso { animation: none; } }
+.adn-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.adn-numeros div { border: 1px solid var(--linha); border-radius: 8px; padding: 10px 12px; background: var(--papel); }
+.adn-numeros b { display: block; font-size: 1.25rem; }
+.adn-numeros span { color: var(--grafite); font-size: 0.75rem; }
+.adn-ignoradas { margin: 10px 0 0; font-size: 0.8125rem; color: var(--grafite); }
+.adn-ignoradas b { color: var(--tinta); }
+.adn-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.trib-prop { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.trib-prop li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: start; border: 1px solid var(--linha); border-radius: 8px; padding: 12px 14px; background: var(--folha); }
+.trib-prop li:has(> input:checked) { border-color: var(--azul); box-shadow: inset 0 0 0 1px var(--azul); }
+.trib-prop li[data-desligado] { opacity: 0.75; }
+.trib-prop > li > input[type="checkbox"] { margin-top: 5px; }
+.trib-prop .nome { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.trib-prop .nome input { font: inherit; font-weight: 650; border: 1px solid transparent; border-radius: 5px; padding: 2px 6px; margin-left: -6px; background: transparent; color: var(--tinta); width: min(36ch, 100%); }
+.trib-prop .nome input:hover { border-color: var(--linha-forte); }
+.trib-prop .nome input:focus { outline: none; border-color: var(--azul); box-shadow: var(--foco); }
+.trib-prop .resumo { grid-column: 2; color: var(--grafite); font-size: 0.8125rem; text-wrap: pretty; }
+.trib-prop .resumo__revisar { color: var(--aviso-tinta); }
+.trib-prop .uso { text-align: right; font-size: 0.8125rem; color: var(--grafite); white-space: nowrap; }
+.trib-prop .uso b { color: var(--tinta); }
+.selo-ja, .selo-rev { padding: 1px 6px; border-radius: 4px; font-size: 0.6875rem; font-weight: 550; }
+.selo-ja { background: var(--neutro); color: var(--grafite); }
+.selo-rev { background: var(--aviso-fundo); color: var(--aviso-tinta); }
+@media (max-width: 900px) {
+  .adn-ops { grid-template-columns: 1fr; }
+  .adn-numeros { grid-template-columns: 1fr 1fr; }
+  .trib-prop li { grid-template-columns: auto 1fr; }
+  .trib-prop .uso { grid-column: 2; text-align: left; white-space: normal; }
+}

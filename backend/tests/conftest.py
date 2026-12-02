@@ -41,7 +41,7 @@ def data_dir_isolado(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_FILE", tmp_path / "data" / "emissor.db")
     from emissor import assinatura, atualizacoes, auth, db, tokens_api
     from emissor.services import certificado as cert_service
-    from emissor.services import conectores, parametros, regras_prefeitura, webhooks
+    from emissor.services import conectores, importacao_adn, parametros, regras_prefeitura, webhooks
     from emissor.services import emissao as emissao_service
     from emissor.services import eventos as eventos_service
 
@@ -49,6 +49,7 @@ def data_dir_isolado(tmp_path, monkeypatch):
     monkeypatch.setattr(parametros, "ATIVA", False)
     parametros.limpar_cache()
     regras_prefeitura.limpar_cache()
+    importacao_adn._por_empresa.clear()  # leitura das notas no ADN: resultado em memória por empresa
     # Sem consulta às versões no GitHub.
     monkeypatch.setattr(atualizacoes, "ATIVA", False)
     atualizacoes.limpar_cache()

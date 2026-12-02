@@ -16,6 +16,7 @@ import { nomeDeCopia, useTributacoes } from "../components/Abas";
 import { CamposEmpresa } from "../components/FiscalForm";
 import { EditorTributacao, type EdicaoTributacao } from "../components/EditorTributacao";
 import { ImportarClientesXml } from "../components/ImportarClientesXml";
+import { BuscarTributacoesAdn } from "../components/NotasAdn";
 import { SecaoIntegracoes } from "../components/Integracoes";
 import { nomeEmpresa, SecaoEmpresas, useEmpresas } from "../components/Empresas";
 import { Dialogo, ErroCaixa, MensagensSefin, Spinner, useToast } from "../ui";
@@ -395,7 +396,12 @@ function SecaoTributacoes() {
       )}
       <button className="btn" disabled={!base} onClick={() => base && setEditando({ id: null, nome: "", dados: dadosTributacao(base) })}>
         Nova tributação
-      </button>
+      </button>{" "}
+      {base && (
+        <div style={{ marginTop: 10 }}>
+          <BuscarTributacoesAdn aoCriar={(n) => toast(n ? `${n} tributação(ões) criada(s) a partir das notas já emitidas.` : "Nenhuma tributação nova.")} />
+        </div>
+      )}
       {!editando && !excluir && <div style={{ marginTop: 12 }}><ErroCaixa erro={erro} /></div>}
 
       {editando && <EditorTributacao edicao={editando} fechar={() => setEditando(null)} />}
