@@ -7,6 +7,13 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.24.0 (03/12/2026)
+
+- Configuração inicial e Configurações → Tributações: as tributações e os clientes podem vir das notas que você já emitiu, buscadas no Ambiente Nacional, sem precisar juntar os XMLs.
+- Tabela: a célula do valor aceita contas, como no Excel (`=300+23+52`), e a conta volta quando você abre a célula de novo.
+- Tabela: as colunas podem ser alargadas ou estreitadas arrastando a borda do título.
+- Tabela: depois de digitar numa célula, o Enter leva para a célula da direita.
+
 ## 0.23.1 (30/11/2026)
 
 - Virada do leiaute da NFS-e em produção (01/12): se a Sefin recusar a nota pelo leiaute, o sistema reenvia a mesma nota no leiaute que ela aceita, sem você precisar fazer nada.
