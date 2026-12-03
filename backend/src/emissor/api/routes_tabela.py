@@ -63,6 +63,7 @@ class LinhaEntrada(BaseModel):
     nome: str = ""
     documento: str = ""
     valor: str | float | None = ""
+    valor_conta: str | None = None  # "=300+23+52": a conta que deu o valor, só para editar de novo
     descricao: str = ""
     locacao: dict[str, str | float | None] | None = None  # só nas abas de locação de imóvel (nfse/locacao.py)
 
@@ -76,6 +77,18 @@ def _normalizar_valor(v: str | float | None) -> str:
         return tabela_service.parse_valor(v)
     except ValueError:
         return str(v or "").strip()  # mantém o texto para o usuário corrigir; a validação acusa
+
+
+def _conta(conta: str | None, valor: str) -> str | None:
+    """Guarda a conta só se for uma ("=...") e se o valor dela foi calculado (texto inválido fica no próprio valor)."""
+    c = (conta or "").strip()
+    if not c.startswith("=") or len(c) > 200 or not valor:
+        return None
+    try:
+        tabela_service.parse_valor(valor)
+    except ValueError:
+        return None
+    return c
 
 
 def _linha_restaurada(s: Any, e: LinhaEntrada) -> LinhaTabela | None:
@@ -106,6 +119,7 @@ def salvar_tabela(entrada: TabelaEntrada, aba_id: int | None = None) -> dict[str
             ln.nome = (e.nome or "").strip()
             ln.documento = normalizar_documento(e.documento) or ""
             ln.valor = _normalizar_valor(e.valor)
+            ln.valor_conta = _conta(e.valor_conta, ln.valor)
             ln.descricao = (e.descricao or "").strip()
             locacao = limpar_locacao(e.locacao)
             ln.locacao_json = json.dumps(locacao, ensure_ascii=False) if locacao else None

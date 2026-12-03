@@ -90,6 +90,7 @@ def linha_dict(ln: LinhaTabela, ultima: Emissao | None) -> dict[str, Any]:
         "nome": ln.nome,
         "documento": ln.documento,
         "valor": ln.valor,
+        "valor_conta": ln.valor_conta,
         "descricao": ln.descricao,
         "locacao": ln.locacao(),
         "ultima_emissao": emissao_resumo(ultima) if ultima else None,

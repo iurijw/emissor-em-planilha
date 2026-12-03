@@ -189,6 +189,8 @@ class LinhaTabela(SQLModel, table=True):
     nome: str = ""
     documento: str = ""
     valor: str = ""  # decimal em texto ("450.00")
+    # Conta digitada na célula ("=300+23+52"), mostrada de novo ao editar; `valor` guarda o resultado.
+    valor_conta: str | None = None
     descricao: str = ""
     # Locação de imóvel (99.03): imóvel, copropriedade, vencimento e parcelas fora da base (nfse/locacao.py)
     locacao_json: str | None = None

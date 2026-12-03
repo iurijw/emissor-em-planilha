@@ -94,6 +94,8 @@ export interface Linha {
   nome: string;
   documento: string;
   valor: string;
+  /** Conta digitada na célula ("=300+23+52"), que volta ao editar; `valor` é o resultado. */
+  valor_conta?: string | null;
   descricao: string;
   /** Dados do imóvel (locação, 99.03): chaves das colunas da planilha (cep, logradouro, iptu...). */
   locacao?: Record<string, string> | null;

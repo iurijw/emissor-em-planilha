@@ -333,7 +333,8 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   `ultima_emissao_id` só se a emissão tem `linha_id` igual. Importar planilha também pode ser desfeito.
 - **Contas e largura das colunas** (2026-12-01, pedido do Iuri): célula de valor (e as de valor do imóvel) aceita
   `=300+23+52` como no Excel: `avaliarConta` em `format.ts` (analisador próprio, nunca `eval`; + - * / e parênteses,
-  vírgula decimal, "1.000" = mil, `x`/`×` multiplicam) e guarda só o resultado; conta inválida fica como texto em
+  vírgula decimal, "1.000" = mil, `x`/`×` multiplicam) e guarda o resultado em `valor`; desde 2026-12-03 a conta
+  digitada fica em `linha_tabela.valor_conta` e volta ao editar a célula (pedido do Iuri; só na coluna Valor); conta inválida fica como texto em
   vermelho. `parseValor` entende o "=", então a nota avulsa também aceita. As colunas passaram a ter largura ajustável
   (`onColumnResize`), com a alça ↔ desenhada na borda direita de cada título (`desenharTitulo`, acende com o mouse);
   larguras por usuário em `preferencias.larguras_colunas_tabela` (70–900 px; "Voltar as colunas ao original" limpa).
