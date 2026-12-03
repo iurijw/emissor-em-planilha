@@ -246,6 +246,17 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 - Erros HTTP sempre como `{"mensagem": str, "detalhes": [...]}`; 500 inclui `request_id` (mesmo do log).
   `SefinError` que chega à API vira 400 (rejeição/validação local) ou 502 (certificado, Sefin/ADN fora do ar) com
   `sefin` = `{tipo, resumo, mensagens[{codigo, descricao, complemento, dica}]}`; a tela mostra código e "Como resolver".
+- **Filtros avançados e pesquisa em várias empresas** (2026-12-03, pedido do Iuri; plano
+  https://claude.ai/artifact/9ZpJuoMaLrQQEZqVNDUwA3): na aba Emissões, o botão "Filtros avançados" (escondido por padrão,
+  com contador e um resumo removível abaixo da barra) abre o painel `components/FiltrosAvancados.tsx`: filtros por campo
+  (CNPJ/CPF ou raiz do tomador, nome, número da NFS-e de/até, chave, valor mín/máx, descrição, tributação, nº da DPS) e,
+  com mais de uma empresa acessível, o seletor de empresas (marcado só com a aberta; nada é lembrado). Os filtros ficam no
+  endereço (`#/emissoes?empresas=1,3&valor_min=...`). Servidor: `FiltroNotas` (lista fechada, `Depends`) em
+  `routes_emissoes.py`, usado pela lista, planilha e ZIP; `empresas=` passa por `empresas.pesquisadas` (403 se o usuário
+  não acessa alguma), única porta que liga `todas_empresas=True` com `empresa_id IN (...)`. Nota de outra empresa:
+  consulta/XML/PDF com `X-Empresa` da nota (`api.naEmpresa`, `baixar(..., empresa)`); cancelar, excluir e copiar só
+  abrindo a empresa dela. ZIP com uma pasta por empresa (`<CNPJ> - <nome>/`), planilha com "Empresa" e "CNPJ da
+  empresa" no fim. Índices `ix_emissao_empresa_*` criados na subida (`db._criar_indices`). A API `/api/v1` não muda.
 - Datas no SQLite: hora local sem fuso (`NaiveDatetime`; o SQLModel atual exige a anotação).
 - Tabela: `PUT /api/tabela` recebe o estado completo (a grade salva após cada edição, com debounce).
 - Importação de clientes por XML (`POST /api/clientes/importar-xmls`, XMLs soltos ou `.zip`): cliente novo recebe
@@ -286,7 +297,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `POST /api/avulsa/validar`, `POST /api/avulsa`, `GET /api/avulsa/historico?documento=`, `GET /api/emissoes/{id}/copia` | nota avulsa (histórico e cópia de nota emitida) |
 | `POST /api/lotes`, `GET /api/lotes`, `GET /api/lotes/{id}`, `POST /api/lotes/{id}/cancelar` | emissão em lote |
 | `GET /api/emissoes/relatorio?formato=xlsx\|csv` (mesmos filtros da lista), `POST /api/emissoes/relatorio` `{ids, formato}` | planilha das notas filtradas ou das marcadas |
-| `GET /api/emissoes?status&ambiente&de&ate&q&lote_id&pagina`, `GET /api/emissoes/{id}`, `.../xml`, `.../pdf`, `POST /api/emissoes/zip` (ids), `GET /api/emissoes/zip?conteudo=` (todas as do filtro, até 20.000), `POST /api/emissoes/{id}/verificar`, `POST /api/emissoes/excluir` (ids; só notas não emitidas) | emissões |
+| `GET /api/emissoes?status&ambiente&de&ate&q&lote_id&pagina` (+ filtros avançados e `empresas=1,3`, ver "Filtros avançados"), `GET /api/emissoes/{id}`, `.../xml`, `.../pdf`, `POST /api/emissoes/zip` (ids), `GET /api/emissoes/zip?conteudo=` (todas as do filtro, até 20.000), `POST /api/emissoes/{id}/verificar`, `POST /api/emissoes/excluir` (ids; só notas não emitidas) | emissões |
 | `POST /api/emissoes/{id}/cancelar` `{c_motivo, x_motivo}`, `POST /api/emissoes/{id}/situacao`, `GET /api/emissoes/{id}/eventos/{evento_id}/xml` | cancelamento e eventos |
 | `GET /api/sincronizacao`, `POST /api/sincronizacao?forcar=` | situação das notas pelo ADN (segundo plano) |
 | `GET/POST /api/importacao-adn` `{modo: completa\|novas, cnpj?}`, `POST /api/importacao-adn/parar`, `POST /api/importacao-adn/aplicar` `{grupos, padrao, clientes, linhas}` (admin da empresa) | tributações e clientes das notas já emitidas, lidas no ADN de produção |
@@ -1201,6 +1212,7 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-11-17 | Preferências por usuário no servidor (`usuario.preferencias_json`): aviso do 2FA dispensado e ordem das colunas da tabela (arrastar); tributação da aba trocada pela barra da tabela; cópia de nota emitida e histórico discreto (ícone) na nota avulsa, sem copiar obra/evento; excluir da lista de emissões as notas não emitidas (recusada, não enviada ou erro sem Id da DPS; a com erro depois do envio pede "Verificar na Sefin" antes), mantendo o XML da DPS e os logs; nome da tributação padrão em `configuracao.tributacao_padrao_nome` (vazio = "Tributação padrão"; sem repetir o nome de outra) e "Copiar" em cada tributação (abre uma nova com os mesmos campos) | Pedido do Iuri (melhorias da emissão) |
 | 2026-11-25 | Locação de imóveis (99.03) pelo grupo `imovel` da NT 009, na planilha (colunas do imóvel na aba com tributação de locação) e na nota avulsa; valor da nota = parte do locador, parcelas fora da base digitadas pelo valor total; uma unidade por nota; planilha das notas com base, IBS e CBS | Pedido do Iuri: notas de aluguel obrigatórias em 01/01/2027 (eram 01/12/2026) e um cliente que emite ~60 por mês em lote |
 | 2026-12-02 | Tributações e clientes lidos das notas no ADN de produção (onboarding e Configurações), com cursor próprio, 2 min entre leituras, 24 h para reler tudo e nunca junto da sincronização; nada das notas é gravado | Pedido do Iuri: configurar sem juntar XMLs; o ADN não documenta limite, então o sistema se limita sozinho |
+| 2026-12-03 | Filtros avançados das notas atrás de um botão e pesquisa nas notas de várias empresas (seletor marcado só com a aberta); sem etiquetas; cancelar notas de outra empresa só abrindo a empresa dela | Pedido do Iuri (referência de "pesquisa avançada" de outro site); escritórios com procuração procuram notas de vários clientes |
 | 2026-11-27 | Escolher "sou procurador da empresa" já na configuração inicial e em Configurações → Certificado digital, com uma empresa só; desligado na hospedagem por `EMISSOR_PROCURACAO` | Pedido do Iuri: numa instalação própria não dava para começar como procurador; na hospedagem liga quando ele pedir |
 | 2026-11-22 | Logo nova: três folhas em lote (#B3E0F3, #66C1E7, #0098D7) com a grade vazada atravessando as três e o canto dobrado preto (claro no escuro); `logo.svg`, `Logo` em `ui.tsx`, `sw.js`, `favicon.png` e `docs/img/logo.png` | Pedido do Iuri: a anterior parecia básica; conceito gerado no Higgsfield e redesenhado à mão |
 | 2026-11-26 | Terceiro leiaute (`v1_01_nt009_20261124`) só para a homologação desde 25/11; produção segue no pacote de 20/10 a partir de 01/12 | A Produção Restrita trocou o pacote em 25/11 (indDest obrigatório em infDPS) e a DPS antiga passou a ser recusada; não há pacote de produção publicado para saber qual vale em 01/12 |

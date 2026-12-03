@@ -30,6 +30,7 @@ def emissao_resumo(e: Emissao) -> dict[str, Any]:
     erro = e.erro()
     return {
         "id": e.id,
+        "empresa_id": e.empresa_id,
         "lote_id": e.lote_id,
         "linha_id": e.linha_id,
         "ambiente": e.ambiente,

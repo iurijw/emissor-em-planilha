@@ -176,6 +176,30 @@ def resolver(usuario_id: int, admin: bool, pedida: str | None) -> tuple[int, str
     return eid, perm[eid]
 
 
+def pesquisadas(usuario_id: int, admin: bool, pedidas: str | list[int] | None) -> list[int] | None:
+    """Empresas pedidas na pesquisa de notas (``empresas=1,3``), conferidas contra o acesso do usuário.
+
+    É a única porta para ler notas de outras empresas numa requisição: devolve ``None`` quando a pesquisa é só da
+    empresa do contexto (sem o parâmetro, ou só ela), e a lista conferida quando abrange outras; aí a consulta usa
+    ``todas_empresas=True`` com ``empresa_id IN (lista)`` (ver ``routes_emissoes._escopo``).
+    """
+    if pedidas in (None, "", []):
+        return None
+    try:
+        brutos = pedidas.split(",") if isinstance(pedidas, str) else pedidas
+        ids = sorted({int(str(x).strip()) for x in brutos if str(x).strip()})
+    except ValueError:
+        raise EmpresaNegada("Lista de empresas inválida.", 400) from None
+    if not ids:
+        return None
+    perm = permitidas(usuario_id, admin)
+    if any(i not in perm for i in ids):
+        raise EmpresaNegada("Seu usuário não tem acesso a todas as empresas escolhidas.", 403)
+    if ids == [no_contexto()]:
+        return None
+    return ids
+
+
 # --- filtro automático por empresa ---------------------------------------------------------------
 
 

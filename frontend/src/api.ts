@@ -56,6 +56,8 @@ export interface EstadoSincronizacao {
 
 export interface Emissao {
   id: number;
+  /** Empresa emitente (a pesquisa em várias empresas mistura notas de mais de uma). */
+  empresa_id: number | null;
   lote_id: string | null;
   linha_id: number | null;
   ambiente: Ambiente;
@@ -565,6 +567,8 @@ export interface ListaEmissoes {
   pagina: number;
   por_pagina: number;
   valor_autorizado: string;
+  /** Empresas pesquisadas além da aberta (vazio = só a aberta). */
+  empresas: number[];
 }
 
 export class ApiError extends Error {
@@ -646,27 +650,27 @@ export function trocarEmpresa(id: number) {
 }
 
 /** Cabeçalhos de toda chamada: a empresa desta aba (o servidor confere se o usuário tem acesso). */
-function cabecalhos(json: boolean): Record<string, string> {
+function cabecalhos(json: boolean, empresa?: number | null): Record<string, string> {
   const h: Record<string, string> = {};
-  const emp = empresaAtual();
+  const emp = empresa ? String(empresa) : empresaAtual();
   if (emp) h["X-Empresa"] = emp;
   if (json) h["Content-Type"] = "application/json";
   return h;
 }
 
-/** Link direto (abrir PDF, ZIP baixado pelo navegador) com a empresa desta aba. */
-export function comEmpresa(url: string): string {
-  const emp = empresaAtual();
+/** Link direto (abrir PDF, ZIP baixado pelo navegador) com a empresa desta aba (ou a informada). */
+export function comEmpresa(url: string, empresa?: number | null): string {
+  const emp = empresa ? String(empresa) : empresaAtual();
   if (!emp) return url;
   return `${url}${url.includes("?") ? "&" : "?"}empresa=${encodeURIComponent(emp)}`;
 }
 
-async function req<T>(metodo: string, url: string, corpo?: unknown): Promise<T> {
+async function req<T>(metodo: string, url: string, corpo?: unknown, empresa?: number | null): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(url, {
       method: metodo,
-      headers: cabecalhos(!(corpo instanceof FormData || corpo === undefined)),
+      headers: cabecalhos(!(corpo instanceof FormData || corpo === undefined), empresa),
       body: corpo instanceof FormData ? corpo : corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
@@ -680,15 +684,20 @@ export const api = {
   post: <T>(url: string, corpo?: unknown) => req<T>("POST", url, corpo),
   put: <T>(url: string, corpo?: unknown) => req<T>("PUT", url, corpo),
   del: <T>(url: string) => req<T>("DELETE", url),
+  /** As mesmas chamadas numa empresa que não é a desta aba (nota de outra empresa na pesquisa de várias). */
+  naEmpresa: (empresa?: number | null) => ({
+    get: <T>(url: string) => req<T>("GET", url, undefined, empresa),
+    post: <T>(url: string, corpo?: unknown) => req<T>("POST", url, corpo, empresa),
+  }),
 };
 
 /** Baixa um arquivo (GET ou POST) respeitando o nome enviado pelo servidor. */
-export async function baixar(url: string, corpo?: unknown): Promise<void> {
+export async function baixar(url: string, corpo?: unknown, empresa?: number | null): Promise<void> {
   let resp: Response;
   try {
     resp = await fetch(url, {
       method: corpo ? "POST" : "GET",
-      headers: cabecalhos(Boolean(corpo)),
+      headers: cabecalhos(Boolean(corpo), empresa),
       body: corpo ? JSON.stringify(corpo) : undefined,
     });
   } catch {

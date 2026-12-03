@@ -4,6 +4,16 @@ import { api, baixar, COM_ARQUIVOS, comEmpresa, type CopiaNota, type Emissao, ty
 import { useNomePadrao } from "../components/Abas";
 import { NotaAvulsa } from "../components/NotaAvulsa";
 import { CancelarNotas } from "../components/CancelarNotas";
+import {
+  avancadosDoEndereco,
+  contarAvancados,
+  gravarNoEndereco,
+  PainelAvancados,
+  paramsAvancados,
+  ResumoAvancados,
+  useEmpresasDaPesquisa,
+  type Avancados,
+} from "../components/FiltrosAvancados";
 import { dataHora, formatarDocumento, haQuanto, moeda, nomeTomador } from "../format";
 import { AmbChip, Dialogo, ErroCaixa, Gaveta, MensagensSefin, Spinner, StatusChip, useToast } from "../ui";
 
@@ -51,11 +61,17 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
   // Todas as notas do filtro, não só as da página (o ZIP sai pelos filtros, sem a lista de ids).
   const [todoFiltro, setTodoFiltro] = useState(false);
   const qc = useQueryClient();
+  // Filtros avançados: escondidos atrás do botão; o que está valendo aparece no resumo abaixo da barra.
+  const { lista: empresasLista, atual } = useEmpresasDaPesquisa();
+  const [avancados, setAvancados] = useState<Avancados>(avancadosDoEndereco);
+  const [painelAberto, setPainelAberto] = useState(false);
+  const qtdAvancados = contarAvancados(avancados, atual);
 
   useEffect(() => {
     setPagina(1);
     setTodoFiltro(false);
-  }, [filtro]);
+  }, [filtro, avancados]);
+  useEffect(() => gravarNoEndereco(avancados, atual), [avancados, atual]);
   const params = useMemo(() => {
     const p = new URLSearchParams({ pagina: String(pagina), por_pagina: "50" });
     if (filtro.lote) p.set("lote_id", filtro.lote);
@@ -66,8 +82,9 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
     if (filtro.status) p.set("status", filtro.status);
     if (filtro.ambiente) p.set("ambiente", filtro.ambiente);
     if (filtro.q.trim()) p.set("q", filtro.q.trim());
+    for (const [k, v] of paramsAvancados(avancados, atual)) p.set(k, v);
     return p.toString();
-  }, [filtro, pagina]);
+  }, [filtro, pagina, avancados, atual]);
 
   const lista = useQuery({
     queryKey: ["emissoes", params],
@@ -75,11 +92,23 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
     refetchInterval: (q) => (q.state.data?.itens.some((e) => ["pendente", "processando"].includes(e.status)) ? 2000 : false),
   });
   const itens = lista.data?.itens ?? [];
+  // Pesquisa em várias empresas: a lista mistura notas de mais de uma (coluna Empresa).
+  const variasEmpresas = (lista.data?.empresas.length ?? 0) > 0;
+  const nomeEmpresa = (id: number | null) => empresasLista.find((x) => x.id === id);
+  const daAberta = (e: Emissao) => !e.empresa_id || !atual || e.empresa_id === atual;
+  const outraEmpresa = (e: Emissao) => (daAberta(e) ? undefined : e.empresa_id);
+  /** Empresas das notas marcadas que não são a aberta (vão junto no ZIP e na planilha das marcadas). */
+  const empresasMarcadas = () => {
+    const ids = new Set([...marcadas.values()].map((e) => e.empresa_id).filter((x): x is number => !!x));
+    return ids.size > 1 || (ids.size === 1 && !ids.has(atual ?? -1)) ? [...ids] : undefined;
+  };
   // Marcáveis: as que têm arquivos (baixar, cancelar) e as não emitidas (excluir da lista).
   const selecionaveis = itens.filter((e) => temArquivos(e) || e.pode_excluir);
   const todasMarcadas = selecionaveis.length > 0 && selecionaveis.every((e) => marcadas.has(e.id));
-  const cancelaveis = todoFiltro ? [] : [...marcadas.values()].filter((e) => e.pode_cancelar);
-  const excluiveis = todoFiltro ? [] : [...marcadas.values()].filter((e) => e.pode_excluir);
+  // Cancelar e excluir: só notas da empresa aberta (as de outra empresa, abrindo a empresa delas).
+  const cancelaveis = todoFiltro ? [] : [...marcadas.values()].filter((e) => e.pode_cancelar && daAberta(e));
+  const excluiveis = todoFiltro ? [] : [...marcadas.values()].filter((e) => e.pode_excluir && daAberta(e));
+  const deOutras = !todoFiltro && [...marcadas.values()].some((e) => !daAberta(e));
   const comArquivos = todoFiltro || [...marcadas.values()].some(temArquivos);
   const total = lista.data?.total ?? 0;
   const haMaisPaginas = total > itens.length;
@@ -115,7 +144,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
     if (todoFiltro) return baixarNotas(); // "todas do filtro" marcadas: é a planilha do filtro
     setBaixando("selecionadas");
     try {
-      await baixar("/api/emissoes/relatorio", { ids: [...marcadas.keys()] });
+      await baixar("/api/emissoes/relatorio", { ids: [...marcadas.keys()], empresas: empresasMarcadas() });
     } catch (e) {
       toast((e as Error).message, "erro");
     } finally {
@@ -141,7 +170,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
     }
     setBaixando(conteudo);
     try {
-      await baixar("/api/emissoes/zip", { ids: [...marcadas.keys()], conteudo });
+      await baixar("/api/emissoes/zip", { ids: [...marcadas.keys()], conteudo, empresas: empresasMarcadas() });
     } catch (e) {
       toast((e as Error).message, "erro");
     } finally {
@@ -223,7 +252,24 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
             onChange={(e) => setFiltro({ ...filtro, q: e.target.value })}
           />
         </label>
+        <button
+          type="button"
+          className={`btn filtros__avancados ${qtdAvancados ? "filtros__avancados--em-uso" : ""}`}
+          aria-expanded={painelAberto}
+          aria-controls="painel-filtros-avancados"
+          onClick={() => setPainelAberto((a) => !a)}
+        >
+          Filtros avançados
+          {qtdAvancados > 0 && <span className="contador num" aria-label={`${qtdAvancados} em uso`}>{qtdAvancados}</span>}
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden style={{ transform: painelAberto ? "rotate(180deg)" : undefined }}>
+            <path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+        </button>
       </div>
+      <div id="painel-filtros-avancados" hidden={!painelAberto}>
+        {painelAberto && <PainelAvancados av={avancados} mudar={setAvancados} empresasLista={empresasLista} atual={atual} />}
+      </div>
+      <ResumoAvancados av={avancados} mudar={setAvancados} empresasLista={empresasLista} atual={atual} />
 
       <div className="barra" style={{ paddingTop: 0 }}>
         <span style={{ color: "var(--grafite)" }}>
@@ -264,6 +310,8 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
           title={
             todoFiltro
               ? "Para cancelar, marque as notas uma a uma"
+              : deOutras
+                ? "Notas de outra empresa: para cancelar, abra a empresa delas no topo"
               : marcadas.size && !cancelaveis.length
                 ? "Nenhuma das selecionadas está autorizada"
                 : undefined
@@ -314,6 +362,7 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                 />
               </th>
               <th>NFS-e</th>
+              {variasEmpresas && <th>Empresa</th>}
               <th>Emissão</th>
               <th>Tomador</th>
               <th className="dir">Valor</th>
@@ -324,11 +373,11 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
           </thead>
           <tbody>
             {lista.isLoading && (
-              <tr><td colSpan={8} className="carregando">Carregando…</td></tr>
+              <tr><td colSpan={variasEmpresas ? 9 : 8} className="carregando">Carregando…</td></tr>
             )}
             {!lista.isLoading && itens.length === 0 && (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={variasEmpresas ? 9 : 8}>
                   <div className="vazio">
                     <strong>Nenhuma emissão neste filtro</strong>
                     Ajuste o período ou emita notas na aba <a href="#/emitir">Emitir notas</a>.
@@ -351,6 +400,14 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                   />
                 </td>
                 <td className={`num clicavel ${temArquivos(e) && e.status !== "autorizada" ? "riscado" : ""}`} onClick={() => setAberta(e.id)}>{e.numero_nfse ?? "—"}</td>
+                {variasEmpresas && (
+                  <td className="clicavel" onClick={() => setAberta(e.id)}>
+                    <div className="celula-empresa">
+                      <span>{nomeEmpresa(e.empresa_id)?.nome ?? `Empresa ${e.empresa_id}`}</span>
+                      <span className="num">{formatarDocumento(nomeEmpresa(e.empresa_id)?.cnpj ?? "")}</span>
+                    </div>
+                  </td>
+                )}
                 <td className="clicavel" onClick={() => setAberta(e.id)}>{dataHora(e.dh_emissao || e.atualizado_em)}</td>
                 <td className="clicavel" onClick={() => setAberta(e.id)}>
                   <div style={{ fontWeight: 550 }}>{nomeTomador(e)}</div>
@@ -368,11 +425,11 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
                   <div style={{ display: "flex", gap: 4 }}>
                     {temArquivos(e) && (
                       <>
-                        <button className="btn btn--pequeno" onClick={() => baixar(`/api/emissoes/${e.id}/xml`).catch((x) => toast(x.message, "erro"))}>XML</button>
-                        <button className="btn btn--pequeno" onClick={() => baixar(`/api/emissoes/${e.id}/pdf`).catch((x) => toast(x.message, "erro"))}>PDF</button>
+                        <button className="btn btn--pequeno" onClick={() => baixar(`/api/emissoes/${e.id}/xml`, undefined, outraEmpresa(e)).catch((x) => toast(x.message, "erro"))}>XML</button>
+                        <button className="btn btn--pequeno" onClick={() => baixar(`/api/emissoes/${e.id}/pdf`, undefined, outraEmpresa(e)).catch((x) => toast(x.message, "erro"))}>PDF</button>
                       </>
                     )}
-                    {podeEmitir && copiavel(e) && (
+                    {podeEmitir && copiavel(e) && daAberta(e) && (
                       <button
                         className="btn btn--pequeno btn--icone btn--fantasma"
                         aria-label={`Copiar a nota de ${nomeTomador(e)} para uma nota avulsa`}
@@ -400,6 +457,14 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
       {aberta !== null && (
         <DetalheEmissao
           id={aberta}
+          empresa={(() => {
+            const it = itens.find((i) => i.id === aberta);
+            return it ? outraEmpresa(it) : undefined;
+          })()}
+          nomeEmpresa={(() => {
+            const it = itens.find((i) => i.id === aberta);
+            return it && outraEmpresa(it) ? nomeEmpresa(it.empresa_id)?.nome : undefined;
+          })()}
           fechar={() => setAberta(null)}
           cancelar={(e) => setCancelando([e])}
           excluir={(e) => setExcluindo([e])}
@@ -505,6 +570,8 @@ function SituacaoAmbienteNacional() {
 
 function DetalheEmissao({
   id,
+  empresa,
+  nomeEmpresa,
   fechar,
   cancelar,
   excluir,
@@ -512,6 +579,9 @@ function DetalheEmissao({
   copiando,
 }: {
   id: number;
+  /** Nota de outra empresa (pesquisa em várias): as chamadas vão com a empresa dela, só para consultar. */
+  empresa?: number | null;
+  nomeEmpresa?: string;
   fechar: () => void;
   cancelar: (e: Emissao) => void;
   excluir: (e: Emissao) => void;
@@ -520,7 +590,10 @@ function DetalheEmissao({
 }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["emissao", id], queryFn: () => api.get<Emissao>(`/api/emissoes/${id}`) });
+  const a = api.naEmpresa(empresa);
+  const q = useQuery({ queryKey: ["emissao", id, empresa ?? null], queryFn: () => a.get<Emissao>(`/api/emissoes/${id}`) });
+  // Nota de outra empresa: consultar e baixar sim; cancelar, excluir e copiar abrindo a empresa dela.
+  const daAberta = !empresa;
   const [verificando, setVerificando] = useState(false);
   const [consultando, setConsultando] = useState(false);
   const [erro, setErro] = useState<unknown>(null);
@@ -532,7 +605,7 @@ function DetalheEmissao({
     setConsultando(true);
     setErro(null);
     try {
-      const r = await api.post<Emissao>(`/api/emissoes/${id}/situacao`);
+      const r = await a.post<Emissao>(`/api/emissoes/${id}/situacao`);
       toast(
         r.status !== e?.status
           ? `Situação atualizada: nota ${r.status === "cancelada" ? "cancelada" : r.status === "substituida" ? "substituída" : r.status}.`
@@ -552,7 +625,7 @@ function DetalheEmissao({
     setVerificando(true);
     setErro(null);
     try {
-      const r = await api.post<Emissao>(`/api/emissoes/${id}/verificar`);
+      const r = await a.post<Emissao>(`/api/emissoes/${id}/verificar`);
       toast(r.status === "autorizada" ? `NFS-e nº ${r.numero_nfse} encontrada e registrada.` : "A Sefin confirmou que esta nota não foi gerada.");
       qc.invalidateQueries();
     } catch (x) {
@@ -574,15 +647,15 @@ function DetalheEmissao({
                 {verificando && <Spinner />} Verificar na Sefin
               </button>
             )}
-            {e.pode_cancelar && (
+            {e.pode_cancelar && daAberta && (
               <button className="btn btn--perigo" style={{ marginRight: "auto" }} onClick={() => cancelar(e)}>Cancelar NFS-e…</button>
             )}
-            {e.pode_excluir && (
+            {e.pode_excluir && daAberta && (
               <button className="btn" style={{ marginRight: "auto" }} onClick={() => excluir(e)} title="Esta nota não existe na Sefin: tira da lista">
                 Excluir da lista…
               </button>
             )}
-            {copiar && copiavel(e) && (
+            {copiar && copiavel(e) && daAberta && (
               <button
                 className="btn"
                 style={e.pode_cancelar || e.pode_excluir ? undefined : { marginRight: "auto" }}
@@ -598,8 +671,8 @@ function DetalheEmissao({
                 <button className="btn" onClick={atualizarSituacao} disabled={consultando} title="Consulta os eventos desta nota no Ambiente Nacional">
                   {consultando && <Spinner />} Atualizar situação
                 </button>
-                <a className="btn" href={comEmpresa(`/api/emissoes/${e.id}/pdf?inline=true`)} target="_blank" rel="noreferrer">Abrir PDF</a>
-                <button className="btn" onClick={() => baixar(`/api/emissoes/${e.id}/xml`).catch((x) => toast(x.message, "erro"))}>Baixar XML</button>
+                <a className="btn" href={comEmpresa(`/api/emissoes/${e.id}/pdf?inline=true`, empresa)} target="_blank" rel="noreferrer">Abrir PDF</a>
+                <button className="btn" onClick={() => baixar(`/api/emissoes/${e.id}/xml`, undefined, empresa).catch((x) => toast(x.message, "erro"))}>Baixar XML</button>
               </>
             )}
           </>
@@ -615,6 +688,11 @@ function DetalheEmissao({
             <AmbChip ambiente={e.ambiente} />
             {e.recuperada && <span className="chip">Recuperada após falha de comunicação</span>}
           </div>
+          {!daAberta && (
+            <div className="info-caixa">
+              Nota da empresa {nomeEmpresa ?? "escolhida na pesquisa"}. Para cancelar, excluir ou copiar, abra essa empresa no topo da tela.
+            </div>
+          )}
           {cancelamento && e.status !== "autorizada" && (
             <div className="aviso">
               <div>
@@ -680,7 +758,7 @@ function DetalheEmissao({
                       {ev.origem === "sistema" ? "Feito por este sistema" : "Vindo do Ambiente Nacional"}
                       {ev.autor && <> · autor <span className="num">{formatarDocumento(ev.autor)}</span></>}
                       {ev.tem_xml && (
-                        <> · <button className="link" onClick={() => baixar(`/api/emissoes/${e.id}/eventos/${ev.id}/xml`).catch((x) => toast(x.message, "erro"))}>XML do evento</button></>
+                        <> · <button className="link" onClick={() => baixar(`/api/emissoes/${e.id}/eventos/${ev.id}/xml`, undefined, empresa).catch((x) => toast(x.message, "erro"))}>XML do evento</button></>
                       )}
                     </div>
                   </li>
