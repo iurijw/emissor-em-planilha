@@ -167,7 +167,9 @@ function aplicarValor(ln: LinhaLocal, col: ColId, texto: string): LinhaLocal {
   if (col === "documento") return { ...ln, documento: soDocumento(texto) };
   if (col === "valor") {
     const v = parseValor(texto);
-    return { ...ln, valor: v === null ? texto.trim() : v };
+    const t = texto.trim();
+    // A conta ("=300+23+52") fica guardada para aparecer de novo ao editar a célula, como no Excel.
+    return { ...ln, valor: v === null ? t : v, valor_conta: v && t.startsWith("=") ? t : null };
   }
   if (col === "nome") return { ...ln, nome: texto.trim() };
   if (col === "descricao") return { ...ln, descricao: texto.trim() };
@@ -233,9 +235,9 @@ function ordenar(ls: LinhaLocal[], { col, dir }: Ordem, clientes: Map<string, Cl
 // mesmo id e a última emissão (o servidor confere que a emissão é dela).
 type Passo = { linhas: LinhaLocal[]; ordem: Ordem | null; rotulo: string };
 const LIMITE_PASSOS = 100;
-const CAMPOS: (keyof Linha)[] = ["id", "nome", "documento", "valor", "descricao"];
+const CAMPOS: (keyof Linha)[] = ["id", "nome", "documento", "valor", "valor_conta", "descricao"];
 const mesmaLinha = (a: LinhaLocal | undefined, b: LinhaLocal | undefined) =>
-  !!a && !!b && CAMPOS.every((k) => a[k] === b[k]) && mesmaLocacao(a, b);
+  !!a && !!b && CAMPOS.every((k) => (a[k] ?? null) === (b[k] ?? null)) && mesmaLocacao(a, b);
 const mesmoConteudo = (a: LinhaLocal[], b: LinhaLocal[]) => a.length === b.length && a.every((l, i) => mesmaLinha(l, b[i]));
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : `${n} ${varios}`);
 
@@ -389,11 +391,12 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         fila.current = fila.current.then(async () => {
           try {
             const r = await api.put<{ linhas: Linha[] }>(`/api/tabela${destino ? `?aba_id=${destino}` : ""}`, {
-              linhas: estado.map(({ id, nome, documento, valor, descricao, locacao, ultima_emissao }) => ({
+              linhas: estado.map(({ id, nome, documento, valor, valor_conta, descricao, locacao, ultima_emissao }) => ({
                 id,
                 nome,
                 documento,
                 valor,
+                valor_conta: valor_conta ?? null,
                 descricao,
                 locacao: locacao ?? null,
                 ultima_emissao_id: ultima_emissao?.id ?? null,
@@ -558,7 +561,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         const numero = ln.valor !== "" && parseValor(ln.valor) !== null && Number(ln.valor) > 0;
         return {
           kind: GridCellKind.Text,
-          data: ln.valor ? ln.valor.replace(".", ",") : "",
+          data: ln.valor_conta || (ln.valor ? ln.valor.replace(".", ",") : ""),
           displayData: numero ? moeda(ln.valor) : ln.valor,
           copyData: ln.valor ? ln.valor.replace(".", ",") : "",
           allowOverlay: true,

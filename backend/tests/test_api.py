@@ -400,3 +400,15 @@ def test_endereco_com_caractere_nulo_responde_404(tmp_path, monkeypatch):
     with TestClient(modulo.create_app(iniciar_worker=False)) as c:
         assert c.get("/admin/%00.env").status_code == 404  # robôs: antes dava erro 500
         assert c.get("/qualquer").status_code == 200
+
+
+def test_tabela_guarda_a_conta_do_valor(api, pfx_bytes, nfse_exemplo_bytes):
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    linhas = [
+        {"nome": "A", "documento": "11222333000181", "valor": "375.00", "valor_conta": "=300+23+52", "descricao": "a"},
+        {"nome": "B", "documento": "11222333000181", "valor": "abc", "valor_conta": "=abc", "descricao": "b"},
+        {"nome": "C", "documento": "11222333000181", "valor": "10", "valor_conta": "10", "descricao": "c"},
+    ]
+    r = api.put("/api/tabela", json={"linhas": linhas}).json()["linhas"]
+    assert [(ln["valor"], ln["valor_conta"]) for ln in r] == [("375.00", "=300+23+52"), ("abc", None), ("10.00", None)]
+    assert api.get("/api/tabela").json()["linhas"][0]["valor_conta"] == "=300+23+52"
