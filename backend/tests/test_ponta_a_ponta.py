@@ -33,7 +33,7 @@ from emissor.nfse.xsd import validar_dps, validar_evento, validar_nfse
 from emissor.services import clientes as clientes_service
 from emissor.services import emissao as emissao_service
 from emissor.services import eventos as eventos_service
-from emissor.services import importacao_adn, parametros, regras_prefeitura, variaveis
+from emissor.services import importacao_adn, notas_adn, parametros, regras_prefeitura, variaveis
 
 from .conftest import ADMIN_EMAIL, ADMIN_SENHA, CNPJ_PRESTADOR, SENHA_PFX, _gerar_pfx, entrar_como_admin
 from .sefin_simulada import BRASILAPI_CLIENTE, SefinSimulada, brasilapi_simulada, conferir_assinatura_sefin
@@ -1671,6 +1671,14 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert ok(api.get("/api/importacao-adn")).json()["estado"]["completa"] is True
     ok(api.post("/api/importacao-adn/parar"))
     ok(api.post("/api/importacao-adn/aplicar", json={"grupos": []}), 400)  # nenhuma nota lida
+    # As próprias notas para a aba Emissões (nada a trazer: as deste teste são de homologação)
+    assert ok(api.get("/api/notas-adn")).json()["permitida"] is True
+    ok(api.post("/api/notas-adn", json={"cadastrar_clientes": True}))
+    for imp in notas_adn._por_empresa.values():
+        if imp._thread:
+            imp._thread.join(10)
+    assert ok(api.get("/api/notas-adn")).json()["estado"]["completa"] is True
+    ok(api.post("/api/notas-adn/parar"))
 
     # Tributações, abas e tabela
     t = ok(api.post("/api/tributacoes", json={"nome": "Outra", "dados": {"c_trib_nac": "010101"}})).json()

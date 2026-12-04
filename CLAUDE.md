@@ -257,6 +257,17 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   consulta/XML/PDF com `X-Empresa` da nota (`api.naEmpresa`, `baixar(..., empresa)`); cancelar, excluir e copiar só
   abrindo a empresa dela. ZIP com uma pasta por empresa (`<CNPJ> - <nome>/`), planilha com "Empresa" e "CNPJ da
   empresa" no fim. Índices `ix_emissao_empresa_*` criados na subida (`db._criar_indices`). A API `/api/v1` não muda.
+- **Importar notas já emitidas** (2026-12-04, pedido do Iuri; `services/notas_adn.py`, `components/ImportarNotasAdn.tsx`):
+  botão "Importar notas" no topo da aba Emissões (administrador da empresa) lê a distribuição do **ADN de produção**
+  (só leitura, mesmo `cnpjConsulta` e cuidados da busca das tributações: 1 s entre páginas, 2 min entre leituras, uma
+  leitura do ADN por vez com a sincronização e a busca das tributações, nunca com lote em andamento) e grava cada NFS-e
+  emitida pela empresa como emissão `autorizada` com `origem = "adn"` (XML em `data/xml`, `criado_em` = `dhEmi`; a lista
+  passou a ordenar por `criado_em`). Não duplica: pula a chave já gravada e a DPS de emissão do sistema ainda em aberto
+  (pendente/processando/erro). Eventos distribuídos passam pelo `registrar_evento` (cancelada/substituída), sem webhook
+  para notas importadas. "Cadastrar os clientes automaticamente" (ligada por padrão): cliente novo com a nota mais
+  recente, existente só nos campos vazios. Cursor próprio `notas-<CNPJ>` (a próxima continua de onde parou) e adianta
+  o da sincronização quando não deixa buraco. **Desligado na hospedagem** (`EMISSOR_IMPORTAR_NOTAS`, como
+  `EMISSOR_PROCURACAO`): o painel só liga quando o Iuri pedir (cada nota grava o XML no volume de 1 GB).
 - Datas no SQLite: hora local sem fuso (`NaiveDatetime`; o SQLModel atual exige a anotação).
 - Tabela: `PUT /api/tabela` recebe o estado completo (a grade salva após cada edição, com debounce).
 - Importação de clientes por XML (`POST /api/clientes/importar-xmls`, XMLs soltos ou `.zip`): cliente novo recebe
@@ -301,6 +312,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `POST /api/emissoes/{id}/cancelar` `{c_motivo, x_motivo}`, `POST /api/emissoes/{id}/situacao`, `GET /api/emissoes/{id}/eventos/{evento_id}/xml` | cancelamento e eventos |
 | `GET /api/sincronizacao`, `POST /api/sincronizacao?forcar=` | situação das notas pelo ADN (segundo plano) |
 | `GET/POST /api/importacao-adn` `{modo: completa\|novas, cnpj?}`, `POST /api/importacao-adn/parar`, `POST /api/importacao-adn/aplicar` `{grupos, padrao, clientes, linhas}` (admin da empresa) | tributações e clientes das notas já emitidas, lidas no ADN de produção |
+| `GET/POST /api/notas-adn` `{cadastrar_clientes}`, `POST /api/notas-adn/parar` (admin da empresa; `permitida` no GET) | notas já emitidas, trazidas do ADN de produção para a aba Emissões |
 | `POST /api/logs/cliente`, `GET /api/diagnostico` | logs do frontend e ZIP de diagnóstico |
 | `GET /api/assinatura`, `POST /api/assinatura/confirmar\|recusar` (hospedagem: aceite no fim do teste) | assinatura |
 | `GET /api/atualizacoes`, `PUT /api/atualizacoes/automatica`, `POST /api/atualizacoes/aplicar` (admin, só `iniciar.bat`) | versão e atualizações |
@@ -1212,6 +1224,7 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-11-17 | Preferências por usuário no servidor (`usuario.preferencias_json`): aviso do 2FA dispensado e ordem das colunas da tabela (arrastar); tributação da aba trocada pela barra da tabela; cópia de nota emitida e histórico discreto (ícone) na nota avulsa, sem copiar obra/evento; excluir da lista de emissões as notas não emitidas (recusada, não enviada ou erro sem Id da DPS; a com erro depois do envio pede "Verificar na Sefin" antes), mantendo o XML da DPS e os logs; nome da tributação padrão em `configuracao.tributacao_padrao_nome` (vazio = "Tributação padrão"; sem repetir o nome de outra) e "Copiar" em cada tributação (abre uma nova com os mesmos campos) | Pedido do Iuri (melhorias da emissão) |
 | 2026-11-25 | Locação de imóveis (99.03) pelo grupo `imovel` da NT 009, na planilha (colunas do imóvel na aba com tributação de locação) e na nota avulsa; valor da nota = parte do locador, parcelas fora da base digitadas pelo valor total; uma unidade por nota; planilha das notas com base, IBS e CBS | Pedido do Iuri: notas de aluguel obrigatórias em 01/01/2027 (eram 01/12/2026) e um cliente que emite ~60 por mês em lote |
 | 2026-12-02 | Tributações e clientes lidos das notas no ADN de produção (onboarding e Configurações), com cursor próprio, 2 min entre leituras, 24 h para reler tudo e nunca junto da sincronização; nada das notas é gravado | Pedido do Iuri: configurar sem juntar XMLs; o ADN não documenta limite, então o sistema se limita sozinho |
+| 2026-12-04 | "Importar notas" na aba Emissões: notas já emitidas lidas no ADN de produção e gravadas como autorizadas (origem `adn`), cadastrando os clientes por padrão; desligado na hospedagem | Pedido do Iuri: ver no sistema o histórico emitido pelo portal ou por outro programa; na hospedagem o volume é pequeno |
 | 2026-12-03 | Filtros avançados das notas atrás de um botão e pesquisa nas notas de várias empresas (seletor marcado só com a aberta); sem etiquetas; cancelar notas de outra empresa só abrindo a empresa dela | Pedido do Iuri (referência de "pesquisa avançada" de outro site); escritórios com procuração procuram notas de vários clientes |
 | 2026-11-27 | Escolher "sou procurador da empresa" já na configuração inicial e em Configurações → Certificado digital, com uma empresa só; desligado na hospedagem por `EMISSOR_PROCURACAO` | Pedido do Iuri: numa instalação própria não dava para começar como procurador; na hospedagem liga quando ele pedir |
 | 2026-11-22 | Logo nova: três folhas em lote (#B3E0F3, #66C1E7, #0098D7) com a grade vazada atravessando as três e o canto dobrado preto (claro no escuro); `logo.svg`, `Logo` em `ui.tsx`, `sw.js`, `favicon.png` e `docs/img/logo.png` | Pedido do Iuri: a anterior parecia básica; conceito gerado no Higgsfield e redesenhado à mão |

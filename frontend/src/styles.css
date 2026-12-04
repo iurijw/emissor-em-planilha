@@ -1409,6 +1409,7 @@ dialog.atualizando { max-width: 420px; padding: 24px; text-align: center; displa
 .adn-ignoradas { margin: 10px 0 0; font-size: 0.8125rem; color: var(--grafite); }
 .adn-ignoradas b { color: var(--tinta); }
 .adn-check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+.adn-check__ajuda { display: block; margin-top: 2px; color: var(--grafite); font-size: 0.75rem; line-height: 1.45; }
 .trib-prop { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .trib-prop li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: start; border: 1px solid var(--linha); border-radius: 8px; padding: 12px 14px; background: var(--folha); }
 .trib-prop li:has(> input:checked) { border-color: var(--azul); box-shadow: inset 0 0 0 1px var(--azul); }

@@ -51,6 +51,7 @@ def emissao_resumo(e: Emissao) -> dict[str, Any]:
         "erro": erro,
         "alertas": e.alertas(),
         "recuperada": e.recuperada,
+        "importada": e.origem == "adn",
         "tributacao_nome": e.tributacao_nome or ("Só desta nota" if e.tributacao_json else None),
         "atualizado_em": dt(e.atualizado_em),
     }
