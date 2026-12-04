@@ -7,6 +7,11 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.24.1 (04/12/2026)
+
+- Emissões: "Filtros avançados" para procurar notas por CNPJ/CPF, nome, número, chave, valor, descrição, tributação e número da DPS e, para quem acessa mais de uma empresa, pesquisar nas notas de várias empresas ao mesmo tempo.
+- Segurança: as planilhas exportadas gravam todo texto como texto, inclusive o nome da tributação e da empresa, para que nada vire fórmula ao abrir no Excel.
+
 ## 0.24.0 (03/12/2026)
 
 - Configuração inicial e Configurações → Tributações: as tributações e os clientes podem vir das notas que você já emitiu, buscadas no Ambiente Nacional, sem precisar juntar os XMLs.
