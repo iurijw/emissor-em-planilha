@@ -22,7 +22,7 @@ from sqlmodel import select
 
 from emissor import auth, config
 from emissor.api.app import create_app
-from emissor.db import Emissao, agora, sessao
+from emissor.db import INDICES, Emissao, agora, sessao
 from emissor.nfse.certificate import Certificado
 from emissor.nfse.client import SefinClient, gzip_b64, ungzip_b64
 from emissor.nfse.constants import NS_NFSE
@@ -648,6 +648,60 @@ def _fluxo_stripe(api, sim) -> None:
     conectores.definir_transporte(None)
 
 
+def _pesquisa_em_varias_empresas(um, filial, procurada, nf, np_) -> None:
+    """Filtros avançados com o seletor de empresas: lista, planilha e ZIP das notas de várias empresas."""
+
+    def ok(r, status=200):
+        assert r.status_code == status, f"{r.request.method} {r.request.url} → {r.status_code}: {r.text[:500]}"
+        return r
+
+    todas = f"1,{filial['id']},{procurada['id']}"
+    r = ok(um.get("/api/emissoes", params={"empresas": todas})).json()
+    por_id = {i["id"]: i for i in r["itens"]}
+    assert {nf["id"], np_["id"]} <= set(por_id)
+    assert por_id[nf["id"]]["empresa_id"] == filial["id"] and por_id[np_["id"]]["empresa_id"] == procurada["id"]
+    assert sorted(r["empresas"]) == sorted(int(x) for x in todas.split(","))
+    # Só a empresa aberta: igual a não mandar o parâmetro.
+    assert ok(um.get("/api/emissoes", params={"empresas": "1"})).json()["empresas"] == []
+    # Filtros avançados valem junto com as empresas.
+    r = ok(um.get("/api/emissoes", params={"empresas": todas, "valor_min": "150", "tomador": TOMADOR_CNPJ[:8]})).json()
+    ids = {i["id"] for i in r["itens"]}
+    assert np_["id"] in ids and nf["id"] not in ids
+    assert all(float(i["valor"]) >= 150 and i["tomador_documento"].startswith(TOMADOR_CNPJ[:8]) for i in r["itens"])
+    r = ok(um.get("/api/emissoes", params={"empresas": todas, "chave": nf["chave_acesso"]})).json()
+    assert [i["id"] for i in r["itens"]] == [nf["id"]]
+    r = ok(um.get("/api/emissoes", params={"empresas": todas, "numero_de": nf["numero_nfse"], "valor_max": "150"}))
+    assert nf["id"] in {i["id"] for i in r.json()["itens"]}
+    assert all(i["numero_nfse"] == nf["numero_nfse"] for i in r.json()["itens"])
+    r = ok(um.get("/api/emissoes", params={"empresas": todas, "numero_de": "0", "numero_ate": "0"})).json()
+    assert r["total"] == 0
+    assert um.get("/api/emissoes", params={"empresas": "1,abc"}).status_code == 400
+    with sessao() as s:
+        indices = {r[1] for r in s.connection().exec_driver_sql("PRAGMA index_list('emissao')")}
+    assert set(INDICES) <= indices
+    # ZIP: uma pasta por empresa (pelos filtros e pelas marcadas).
+    nomes = zipfile.ZipFile(io.BytesIO(ok(um.get("/api/emissoes/zip", params={"empresas": todas})).content)).namelist()
+    assert any(n.startswith(f"{CNPJ_FILIAL} - ") and "/xml/" in n for n in nomes), nomes
+    assert any(n.startswith(f"{CNPJ_PROCURACAO}") and n.endswith(".pdf") for n in nomes), nomes
+    marcadas = ok(
+        um.post(
+            "/api/emissoes/zip", json={"ids": [nf["id"], np_["id"]], "conteudo": "xml", "empresas": todas.split(",")}
+        )
+    )
+    assert len(zipfile.ZipFile(io.BytesIO(marcadas.content)).namelist()) == 2
+    # Sem as empresas, as notas das outras não entram.
+    assert um.post("/api/emissoes/zip", json={"ids": [nf["id"]]}).status_code == 400
+    # Planilha com a empresa de cada nota no fim.
+    wb = load_workbook(io.BytesIO(ok(um.get("/api/emissoes/relatorio", params={"empresas": todas})).content))
+    linhas = list(wb.active.iter_rows(values_only=True))
+    assert linhas[0][-2:] == ("Empresa", "CNPJ da empresa")
+    assert {ln[-1] for ln in linhas[1:]} >= {formatar_documento(CNPJ_FILIAL), formatar_documento(CNPJ_PROCURACAO)}
+    sel = ok(
+        um.post("/api/emissoes/relatorio", json={"ids": [nf["id"]], "formato": "csv", "empresas": todas.split(",")})
+    )
+    assert "CNPJ da empresa" in sel.content.decode("utf-8-sig").splitlines()[0]
+
+
 def _fluxo_varias_empresas(api, sim) -> None:
     """Duas empresas a mais (uma com o A1 dela, outra por procuração), isoladas entre si."""
     um = _como(api, 1)
@@ -690,6 +744,7 @@ def _fluxo_varias_empresas(api, sim) -> None:
     assert all(i["id"] not in (nf["id"], np_["id"]) for i in um.get("/api/emissoes").json()["itens"])
     assert _como(api, filial["id"]).get("/api/emissoes").json()["total"] == 1
     assert api.get(f"/api/emissoes/{nf['id']}/xml", params={"empresa": filial["id"]}).status_code == 200
+    _pesquisa_em_varias_empresas(um, filial, procurada, nf, np_)
     um.put(f"/api/clientes/{TOMADOR_CPF}", json={"nome": "SO DA EMPRESA UM"})
     assert _como(api, filial["id"]).get(f"/api/clientes/{TOMADOR_CPF}").status_code == 404
 
@@ -716,6 +771,11 @@ def _fluxo_varias_empresas(api, sim) -> None:
         assert [e["id"] for e in op.get("/api/empresas").json()["empresas"]] == [1]
         assert op.get("/api/emissoes", headers={"X-Empresa": str(filial["id"])}).status_code == 404
         assert op.get(f"/api/emissoes/{nf['id']}/xml", params={"empresa": filial["id"]}).status_code == 404
+        # Pesquisa em várias empresas: só nas que o usuário acessa.
+        assert op.get("/api/emissoes", params={"empresas": f"1,{filial['id']}"}).status_code == 403
+        assert op.get("/api/emissoes/zip", params={"empresas": f"1,{filial['id']}"}).status_code == 403
+        assert op.post("/api/emissoes/zip", json={"ids": [nf["id"]], "empresas": [filial["id"]]}).status_code == 403
+        assert op.get("/api/emissoes", params={"empresas": "1"}).status_code == 200
         assert (
             api.put(
                 f"/api/usuarios/{op_id}/empresas", json={"empresas": [{"empresa_id": filial["id"], "papel": "admin"}]}

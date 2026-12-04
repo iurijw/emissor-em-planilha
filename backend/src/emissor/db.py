@@ -489,6 +489,7 @@ def engine() -> Engine:
         SQLModel.metadata.create_all(_engine)
         _acrescentar_colunas(_engine)
         _migrar_empresas(_engine)
+        _criar_indices(_engine)
         from emissor import empresas
 
         empresas.instalar()
@@ -583,6 +584,23 @@ def _migrar_empresas(eng: Engine) -> None:
             con.exec_driver_sql(
                 "INSERT INTO migracao (nome, feita_em) VALUES ('empresas', ?)", (agora().isoformat(sep=" "),)
             )
+
+
+# Índices da pesquisa de notas (aba Emissões): período e ordem, CNPJ/CPF (também pela raiz) e número da NFS-e,
+# sempre dentro da empresa. ``CREATE INDEX IF NOT EXISTS`` vale para bancos novos e antigos (o ``create_all`` não
+# acrescenta índices a tabelas que já existem). Cerca de 60 a 90 bytes por nota, somados.
+INDICES = {
+    "ix_emissao_empresa_criado_em": ("emissao", ("empresa_id", "criado_em")),
+    "ix_emissao_empresa_tomador": ("emissao", ("empresa_id", "tomador_documento")),
+    "ix_emissao_empresa_numero": ("emissao", ("empresa_id", "numero_nfse")),
+}
+
+
+def _criar_indices(eng: Engine) -> None:
+    with eng.begin() as con:
+        for nome, (tabela, colunas) in INDICES.items():
+            lista = ", ".join(f'"{c}"' for c in colunas)
+            con.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS "{nome}" ON "{tabela}" ({lista})')
 
 
 def reset_engine() -> None:

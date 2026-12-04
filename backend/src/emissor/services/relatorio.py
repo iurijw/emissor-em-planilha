@@ -69,6 +69,9 @@ class LinhaRelatorio:
     chave: str
     conta: bool  # autorizada (canceladas e substituídas saem em cinza)
     ordem: str  # AAAAMM, para ordenar
+    # Pesquisa em várias empresas: a empresa emitente de cada nota (colunas no fim da planilha)
+    empresa: str = ""
+    empresa_cnpj: str = ""
 
     @property
     def iss_retido_valor(self) -> Decimal:
@@ -148,7 +151,8 @@ def _linha(e: Emissao, doc: NFSeDoc) -> LinhaRelatorio:
     )
 
 
-def linhas(emissoes: list[Emissao]) -> list[LinhaRelatorio]:
+def linhas(emissoes: list[Emissao], empresas: dict[int, tuple[str, str]] | None = None) -> list[LinhaRelatorio]:
+    """Uma linha por nota; com ``empresas`` (id → nome, CNPJ), cada linha leva a empresa emitente."""
     res = []
     for e in emissoes:
         p = arquivos.absoluto(e.xml_path)
@@ -156,7 +160,10 @@ def linhas(emissoes: list[Emissao]) -> list[LinhaRelatorio]:
             log.warning("relatório: XML da nota não encontrado", extra={"emissao_id": e.id})
             continue
         try:
-            res.append(_linha(e, NFSeDoc.from_bytes(p.read_bytes())))
+            r = _linha(e, NFSeDoc.from_bytes(p.read_bytes()))
+            if empresas and e.empresa_id in empresas:
+                r.empresa, r.empresa_cnpj = empresas[e.empresa_id]
+            res.append(r)
         except (NfseXmlError, OSError):
             log.exception("relatório: XML da nota ilegível", extra={"emissao_id": e.id})
     res.sort(key=lambda r: (r.ordem, int(r.numero) if r.numero.isdigit() else 0))
@@ -197,6 +204,7 @@ COLUNAS = [
     ("Ambiente", 13),
     ("Chave de acesso", 54),
 ]
+COLUNAS_EMPRESA = [("Empresa", 36), ("CNPJ da empresa", 20)]
 COLUNAS_MOEDA = {10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28}  # 1 = primeira coluna
 
 
@@ -251,13 +259,22 @@ def _cabecalho(ws, colunas: list[tuple[str, int]]) -> None:
 MOEDA = '"R$" #,##0.00'
 
 
-def xlsx_bytes(rs: list[LinhaRelatorio]) -> bytes:
+def _colunas(com_empresa: bool) -> list[tuple[str, int]]:
+    return COLUNAS + COLUNAS_EMPRESA if com_empresa else COLUNAS
+
+
+def _valores_linha(r: LinhaRelatorio, com_empresa: bool) -> list:
+    return _valores(r) + [r.empresa, r.empresa_cnpj] if com_empresa else _valores(r)
+
+
+def xlsx_bytes(rs: list[LinhaRelatorio], com_empresa: bool = False) -> bytes:
+    colunas = _colunas(com_empresa)
     wb = Workbook()
     wn = wb.active
     wn.title = "Notas"
-    _cabecalho(wn, COLUNAS)
+    _cabecalho(wn, colunas)
     for r in rs:
-        wn.append(_valores(r))
+        wn.append(_valores_linha(r, com_empresa))
         linha = wn.max_row
         for col in (5, 9):  # texto digitado nunca vira fórmula na planilha
             c = wn.cell(row=linha, column=col)
@@ -271,7 +288,7 @@ def xlsx_bytes(rs: list[LinhaRelatorio]) -> bytes:
             for c in wn[linha]:
                 c.font = Font(color="8A8F94")
     if rs:
-        wn.auto_filter.ref = f"A1:{get_column_letter(len(COLUNAS))}{wn.max_row}"
+        wn.auto_filter.ref = f"A1:{get_column_letter(len(colunas))}{wn.max_row}"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -285,10 +302,10 @@ def _br(v) -> str:
     return _texto_csv(v)
 
 
-def csv_bytes(rs: list[LinhaRelatorio]) -> bytes:
+def csv_bytes(rs: list[LinhaRelatorio], com_empresa: bool = False) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow([c for c, _ in COLUNAS])
+    w.writerow([c for c, _ in _colunas(com_empresa)])
     for r in rs:
-        w.writerow([_br(x) for x in _valores(r)])
+        w.writerow([_br(x) for x in _valores_linha(r, com_empresa)])
     return buf.getvalue().encode("utf-8-sig")
