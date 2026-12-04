@@ -22,7 +22,7 @@ from emissor.nfse.documentos import formatar_documento
 from emissor.nfse.models import RETENCOES_PIS_COFINS, csll_sem_pis_cofins
 from emissor.nfse.xml_reader import NFSeDoc, NfseXmlError
 from emissor.services import arquivos
-from emissor.services.tabela import _texto_csv
+from emissor.services.tabela import _texto_csv, sem_formulas
 
 log = logging.getLogger(__name__)
 
@@ -276,10 +276,7 @@ def xlsx_bytes(rs: list[LinhaRelatorio], com_empresa: bool = False) -> bytes:
     for r in rs:
         wn.append(_valores_linha(r, com_empresa))
         linha = wn.max_row
-        for col in (5, 9):  # texto digitado nunca vira fórmula na planilha
-            c = wn.cell(row=linha, column=col)
-            if c.data_type == "f":
-                c.data_type = "s"
+        sem_formulas(wn, linha)
         for col in COLUNAS_MOEDA:
             wn.cell(row=linha, column=col).number_format = MOEDA
         wn.cell(row=linha, column=12).number_format = "0.00"

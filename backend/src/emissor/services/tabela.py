@@ -422,6 +422,13 @@ def importar(nome_arquivo: str, conteudo: bytes) -> ResultadoImportacao:
 _INICIO_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 
 
+def sem_formulas(ws, linha: int) -> None:
+    """Nenhum texto da linha vira fórmula ao abrir a planilha (o openpyxl trata "=..." como fórmula)."""
+    for c in ws[linha]:
+        if c.data_type == "f":
+            c.data_type = "s"
+
+
 def _texto_csv(v: object) -> str:
     """Texto que o Excel/LibreOffice não executa como fórmula ao abrir o CSV."""
     v = str(v or "")
@@ -450,10 +457,7 @@ def exportar_xlsx(linhas: list[dict], locacao: bool = False) -> bytes:
         valor = Decimal(ln["valor"]) if ln.get("valor") else None
         extras = _locacao_valores(ln) if locacao else []
         ws.append([ln.get("nome", ""), ln.get("documento", ""), valor, ln.get("descricao", ""), *extras])
-        for col in (1, 4, *range(5, 5 + len(extras))):  # texto digitado nunca vira fórmula na planilha exportada
-            c = ws.cell(row=ws.max_row, column=col)
-            if c.data_type == "f":
-                c.data_type = "s"
+        sem_formulas(ws, ws.max_row)
     for row in ws.iter_rows(min_row=2, min_col=2, max_col=3):
         row[0].number_format = "@"
         row[1].number_format = '"R$" #,##0.00'
