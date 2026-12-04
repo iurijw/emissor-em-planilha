@@ -4,6 +4,7 @@ import { api, baixar, COM_ARQUIVOS, comEmpresa, type CopiaNota, type Emissao, ty
 import { useNomePadrao } from "../components/Abas";
 import { NotaAvulsa } from "../components/NotaAvulsa";
 import { CancelarNotas } from "../components/CancelarNotas";
+import { ImportarNotasAdn } from "../components/ImportarNotasAdn";
 import {
   avancadosDoEndereco,
   contarAvancados,
@@ -199,6 +200,14 @@ export function Emissoes({ admin = false, podeEmitir = true }: { admin?: boolean
             >
               {baixando === "notas" && <Spinner />} Excel de todo o filtro
             </button>
+            {admin && (
+              <ImportarNotasAdn
+                mostrarPeriodo={(de, ate) => {
+                  setFiltro((f) => ({ ...f, de, ate: ate > hoje() ? ate : hoje(), status: "", lote: "" }));
+                  setPagina(1);
+                }}
+              />
+            )}
           </div>
         )}
       </div>
@@ -687,6 +696,7 @@ function DetalheEmissao({
             <StatusChip status={e.status} />
             <AmbChip ambiente={e.ambiente} />
             {e.recuperada && <span className="chip">Recuperada após falha de comunicação</span>}
+            {e.importada && <span className="chip" title="Emitida fora deste sistema ou antes dele e trazida do Ambiente Nacional">Importada do Ambiente Nacional</span>}
           </div>
           {!daAberta && (
             <div className="info-caixa">
@@ -732,15 +742,18 @@ function DetalheEmissao({
             <dd className="num">{moeda(e.valor)}</dd>
             <dt>Descrição</dt>
             <dd style={{ whiteSpace: "pre-wrap" }}>{e.descricao}</dd>
-            <dt>Tributação</dt>
-            <dd>{e.tributacao_nome ?? nomePadrao}{e.linha_id === null && e.lote_id ? " (nota avulsa)" : ""}</dd>
+            {!e.importada && (
+              <>
+                <dt>Tributação</dt>
+                <dd>{e.tributacao_nome ?? nomePadrao}{e.linha_id === null && e.lote_id ? " (nota avulsa)" : ""}</dd>
+              </>
+            )}
             <dt>Emissão</dt>
             <dd>{dataHora(e.dh_emissao)}</dd>
             {e.chave_acesso && (<><dt>Chave de acesso</dt><dd className="num" style={{ fontSize: "0.6875rem" }}>{e.chave_acesso}</dd></>)}
             {e.n_dps && (<><dt>DPS</dt><dd className="num">série {e.serie} · nº {e.n_dps}</dd></>)}
             {e.id_dps && (<><dt>Id da DPS</dt><dd className="num" style={{ fontSize: "0.6875rem" }}>{e.id_dps}</dd></>)}
-            <dt>Tentativas</dt>
-            <dd className="num">{e.tentativas}</dd>
+            {!e.importada && (<><dt>Tentativas</dt><dd className="num">{e.tentativas}</dd></>)}
             {e.lote_id && (<><dt>Lote</dt><dd className="num">{e.lote_id}</dd></>)}
           </dl>
           {!!e.eventos?.length && (

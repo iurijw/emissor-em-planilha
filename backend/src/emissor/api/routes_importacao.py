@@ -1,4 +1,5 @@
-"""Busca das notas já emitidas no Ambiente Nacional (configuração inicial e Configurações → Tributações)."""
+"""Busca das notas já emitidas no Ambiente Nacional: tributações (configuração inicial e Configurações) e as
+próprias notas para a aba Emissões."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from emissor import auth
 from emissor.api.deps import AdminEmpresa
 from emissor.api.serial import cliente_dict
-from emissor.services import importacao_adn
+from emissor.services import importacao_adn, notas_adn
 
 router = APIRouter()
 
@@ -74,3 +75,44 @@ def aplicar(entrada: Aplicar, admin: AdminEmpresa) -> dict[str, Any]:
     )
     res["clientes"] = [cliente_dict(c) for c in res["clientes"]]
     return res
+
+
+# --- notas já emitidas para a aba Emissões ------------------------------------------------------------
+
+
+def _estado_notas() -> dict[str, Any]:
+    imp = notas_adn.importador()
+    return {
+        "permitida": notas_adn.permitida(),
+        "estado": imp.estado.as_dict(),
+        "ultima_leitura": imp.ultima_leitura(),
+    }
+
+
+@router.get("/notas-adn")
+def estado_notas(_admin: AdminEmpresa) -> dict[str, Any]:
+    return _estado_notas()
+
+
+class TrazerNotas(BaseModel):
+    cadastrar_clientes: bool = True
+
+
+@router.post("/notas-adn")
+def trazer_notas(entrada: TrazerNotas, admin: AdminEmpresa) -> dict[str, Any]:
+    try:
+        notas_adn.importador().iniciar(cadastrar_clientes=entrada.cadastrar_clientes)
+    except notas_adn.ImportacaoNotasError as exc:
+        raise HTTPException(409, exc.mensagem) from exc
+    auth.auditar(
+        "notas_adn_importadas",
+        "com cadastro dos clientes" if entrada.cadastrar_clientes else "sem cadastrar clientes",
+        admin,
+    )
+    return _estado_notas()
+
+
+@router.post("/notas-adn/parar")
+def parar_notas(_admin: AdminEmpresa) -> dict[str, Any]:
+    notas_adn.importador().parar()
+    return _estado_notas()

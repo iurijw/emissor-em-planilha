@@ -76,6 +76,8 @@ export interface Emissao {
   erro: ErroEmissao | null;
   alertas: MensagemSefin[];
   recuperada: boolean;
+  /** Trazida do Ambiente Nacional pela aba Emissões ("Importar notas"). */
+  importada: boolean;
   tributacao_nome: string | null;
   pode_cancelar: boolean;
   /** Não existe na Sefin (recusada, não enviada, erro antes do envio): pode sair da lista. */
