@@ -121,7 +121,8 @@ def registrar_evento(xml: bytes, origem: str) -> Registro:
     if mudou:
         log.warning("NFS-e nº %s agora está %s", e.numero_nfse, nova, extra={"chave": chave, "origem": origem})
         _regerar_pdf(e)
-        webhooks.notificar_emissao(e.id, f"nota.{nova}")
+        if e.origem != "adn":  # nota trazida do Ambiente Nacional: quem integra nunca a viu
+            webhooks.notificar_emissao(e.id, f"nota.{nova}")
     return Registro(ev, novo, mudou)
 
 
@@ -346,9 +347,9 @@ class Sincronizador:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 return self._estado.as_dict() | {"motivo": "em_andamento"}
-            from emissor.services import importacao_adn
+            from emissor.services import importacao_adn, notas_adn
 
-            if importacao_adn.leitor().em_andamento():
+            if importacao_adn.leitor().em_andamento() or notas_adn.importador().em_andamento():
                 # Uma leitura do ADN por vez por empresa (a busca das notas já emitidas está lendo agora).
                 return self.estado() | {"motivo": "em_andamento"}
             ultima = self._ultima_execucao()

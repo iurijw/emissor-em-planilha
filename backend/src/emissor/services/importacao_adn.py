@@ -194,6 +194,12 @@ class Leitor:
                 raise ImportacaoError(
                     "A situação das notas está sendo atualizada no Ambiente Nacional agora. Tente de novo em um minuto."
                 )
+            from emissor.services import notas_adn
+
+            if notas_adn.importador().em_andamento():
+                raise ImportacaoError(
+                    "As notas já emitidas estão sendo trazidas do Ambiente Nacional agora. Tente de novo quando terminar."
+                )
             cnpj = self._cnpj(cnpj)
             with sessao() as s:
                 cursor = s.get(SincronizacaoADN, _cursor_id(cnpj))

@@ -198,8 +198,9 @@ def listar_emissoes(f: Filtro, acesso: UsuarioAtual, pagina: int = 1, por_pagina
             _escopo(
                 select(Emissao)
                 .where(*filtros)
-                # Várias empresas: a mais recente primeiro, de qualquer empresa (o id cresce por instalação).
-                .order_by(*((Emissao.criado_em.desc(), Emissao.id.desc()) if ids else (Emissao.id.desc(),)))
+                # A mais recente primeiro, de qualquer empresa; pela data, não pelo id: as notas trazidas do Ambiente
+                # Nacional (``notas_adn``) entram depois com a data em que foram emitidas.
+                .order_by(Emissao.criado_em.desc(), Emissao.id.desc())
                 .offset((max(pagina, 1) - 1) * por_pagina)
                 .limit(por_pagina),
                 ids,
