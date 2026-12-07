@@ -7,6 +7,11 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.25.0 (07/12/2026)
+
+- Emissões: "Importar notas" traz para o sistema as notas que a empresa já emitiu pelo portal ou por outro programa, buscadas no Ambiente Nacional, com XML e PDF, e cadastra os clientes delas (opção ligada por padrão). Disponível na instalação própria.
+- Emissões: a lista segue a data de emissão das notas.
+
 ## 0.24.1 (04/12/2026)
 
 - Emissões: "Filtros avançados" para procurar notas por CNPJ/CPF, nome, número, chave, valor, descrição, tributação e número da DPS e, para quem acessa mais de uma empresa, pesquisar nas notas de várias empresas ao mesmo tempo.
