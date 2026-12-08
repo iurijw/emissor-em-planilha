@@ -7,6 +7,12 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.26.0 (08/12/2026)
+
+- Emissão: o sistema já aceita a versão 1.02 do novo leiaute da nota; se a Sefin passar a exigi-la, a nota é enviada de novo nela sozinha, sem nada a fazer.
+- Homologação: quando a Produção Restrita não reconhece a inscrição municipal da empresa, a nota é enviada de novo sem ela, sem mexer nas configurações.
+- Clientes: a lista mostra 50 clientes por página, mais rápida com cadastros grandes.
+
 ## 0.25.0 (07/12/2026)
 
 - Emissões: "Importar notas" traz para o sistema as notas que a empresa já emitiu pelo portal ou por outro programa, buscadas no Ambiente Nacional, com XML e PDF, e cadastra os clientes delas (opção ligada por padrão). Disponível na instalação própria.
