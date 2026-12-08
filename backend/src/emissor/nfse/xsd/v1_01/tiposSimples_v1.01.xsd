@@ -7,7 +7,7 @@
     <xs:restriction base="xs:string">
       <xs:maxLength value="4"/>
       <xs:whiteSpace value="preserve"/>
-      <xs:pattern value="1\.00|1\.01"/>
+      <xs:pattern value="1\.00|1\.01|1\.02"/>
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="TSString">
@@ -38,7 +38,7 @@
     <xs:restriction base="xs:string">
       <xs:whiteSpace value="preserve"/>
       <xs:maxLength value="53"/>
-      <xs:pattern value="NFS[0-9]{9}[0-9A-Z]{14}[0-9]{27}"/>
+      <xs:pattern value="NFS[0-9]{9}[0-9A-Z]{14}[0-9A-Z]{27}"/>
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="TSIdDPS">
@@ -203,7 +203,7 @@
     <xs:restriction base="xs:string">
       <xs:whiteSpace value="preserve"/>
       <xs:maxLength value="50"/>
-      <xs:pattern value="[0-9]{9}[0-9A-Z]{14}[0-9]{27}"/><!-- PATCH Emissor em Planilha: o oficial poe as letras nas posicoes 7-20; a inscricao (CNPJ) fica nas posicoes 10-23, como em TSIdNFSe. -->
+      <xs:pattern value="[0-9]{9}[0-9A-Z]{14}[0-9A-Z]{27}"/><!-- PATCH Emissor em Planilha: o oficial poe as letras nas posicoes 7-20; a inscricao (CNPJ) fica nas posicoes 10-23, como em TSIdNFSe. -->
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="TSChaveNFe">
@@ -1523,7 +1523,7 @@
       <xs:restriction base="xs:string">
         <xs:whiteSpace value="preserve"/>
         <xs:maxLength value="59"/>
-        <xs:pattern value="PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}"/>
+        <xs:pattern value="PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9A-Z]{33}"/>
       </xs:restriction>
     </xs:simpleType>
   <xs:simpleType name="TSIdEvento">
@@ -1560,7 +1560,7 @@
     </xs:annotation>
     <xs:restriction base="xs:string">
       <xs:whiteSpace value="preserve"/>
-      <xs:pattern value="[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}"/>
+      <xs:pattern value="[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9A-Z]{33}"/>
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="TSNumDFe">
