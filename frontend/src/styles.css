@@ -499,6 +499,7 @@ dialog.dialogo[open]::backdrop, dialog.gaveta[open]::backdrop { opacity: 1; tran
 /* Filtros avançados (aba Emissões): escondidos atrás do botão; o que está valendo aparece no resumo. */
 .filtros__avancados { height: 34px; gap: 8px; }
 .filtros__avancados[aria-expanded="true"] { border-color: var(--azul); }
+.filtros__total { align-self: center; margin-left: auto; padding-bottom: 2px; color: var(--grafite); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .filtros__avancados--em-uso { background: var(--azul-fundo); border-color: var(--azul-borda-forte); color: var(--azul-tinta); }
 .filtros__avancados svg { transition: transform 0.15s; }
 .contador {
@@ -562,6 +563,7 @@ dialog.dialogo[open]::backdrop, dialog.gaveta[open]::backdrop { opacity: 1; tran
   .filtro-campo__rotulo { grid-column: 1 / -1; }
 }
 .paginacao { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; color: var(--grafite); font-size: 0.8125rem; }
+.paginacao > .num:first-child { margin-right: auto; }
 .carregando { color: var(--grafite); padding: 24px; }
 .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: gira 0.7s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }

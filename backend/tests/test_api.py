@@ -412,3 +412,17 @@ def test_tabela_guarda_a_conta_do_valor(api, pfx_bytes, nfse_exemplo_bytes):
     r = api.put("/api/tabela", json={"linhas": linhas}).json()["linhas"]
     assert [(ln["valor"], ln["valor_conta"]) for ln in r] == [("375.00", "=300+23+52"), ("abc", None), ("10.00", None)]
     assert api.get("/api/tabela").json()["linhas"][0]["valor_conta"] == "=300+23+52"
+
+
+def test_lista_de_clientes_paginada(api):
+    for doc, nome in (("11222333000181", "BETA LTDA"), ("11444777000161", "ALFA LTDA"), ("52998224725", "GAMA SILVA")):
+        assert api.put(f"/api/clientes/{doc}", json={"nome": nome}).status_code == 200
+    # Sem página: a lista inteira, como antes.
+    assert [c["nome"] for c in api.get("/api/clientes").json()] == ["ALFA LTDA", "BETA LTDA", "GAMA SILVA"]
+    r = api.get("/api/clientes", params={"pagina": 2, "por_pagina": 2}).json()
+    assert r["total"] == 3 and r["pagina"] == 2 and [c["nome"] for c in r["itens"]] == ["GAMA SILVA"]
+    # Página além da última volta para a última; a busca vale antes de paginar.
+    r = api.get("/api/clientes", params={"q": "ltda", "pagina": 9, "por_pagina": 1}).json()
+    assert r["total"] == 2 and r["pagina"] == 2 and [c["nome"] for c in r["itens"]] == ["BETA LTDA"]
+    r = api.get("/api/clientes", params={"q": "nada", "pagina": 1}).json()
+    assert r == {"itens": [], "total": 0, "pagina": 1, "por_pagina": 50}

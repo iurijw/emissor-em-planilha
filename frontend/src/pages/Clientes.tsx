@@ -1,11 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
 import { api, type Cliente } from "../api";
 import { CampoCep, type EnderecoCep } from "../components/CampoCep";
 import { CampoMunicipio } from "../components/FiscalForm";
 import { cep, documentoValido, formatarDocumento, soDocumento } from "../format";
 import { ImportarClientesXml } from "../components/ImportarClientesXml";
 import { Dialogo, ErroCaixa, Gaveta, Spinner, useToast } from "../ui";
+
+const POR_PAGINA = 50;
+
+type PaginaClientes = { itens: Cliente[]; total: number; pagina: number; por_pagina: number };
 
 const ORIGEM: Record<string, string> = {
   xml: "Notas importadas",
@@ -18,8 +22,24 @@ export function Clientes() {
   const [q, setQ] = useState("");
   const [editando, setEditando] = useState<Partial<Cliente> | null>(null);
   const [importando, setImportando] = useState(false);
-  const lista = useQuery({ queryKey: ["clientes", q], queryFn: () => api.get<Cliente[]>(`/api/clientes?q=${encodeURIComponent(q)}`) });
-  const itens = lista.data ?? [];
+  const [pagina, setPagina] = useState(1);
+  const topo = useRef<HTMLDivElement>(null);
+  const lista = useQuery({
+    queryKey: ["clientes", q, pagina],
+    queryFn: () =>
+      api.get<PaginaClientes>(`/api/clientes?${new URLSearchParams({ q, pagina: String(pagina), por_pagina: String(POR_PAGINA) })}`),
+    placeholderData: keepPreviousData,
+  });
+  const itens = lista.data?.itens ?? [];
+  const total = lista.data?.total ?? 0;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  // O servidor devolve a última página quando a pedida não existe mais (cliente excluído, busca nova).
+  const atual = lista.data?.pagina ?? pagina;
+  const irPara = (p: number) => {
+    setPagina(p);
+    // Quem clicou em "Próxima" no fim da lista volta ao começo da tabela.
+    if (topo.current && topo.current.getBoundingClientRect().top < 0) topo.current.scrollIntoView({ block: "start" });
+  };
 
   return (
     <div className="pagina">
@@ -43,11 +63,23 @@ export function Clientes() {
       <div className="filtros">
         <label className="campo" style={{ flex: 1, maxWidth: 420 }}>
           <span>Buscar</span>
-          <input placeholder="Nome ou CNPJ/CPF" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input
+            placeholder="Nome ou CNPJ/CPF"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPagina(1);
+            }}
+          />
         </label>
+        {lista.data && total > 0 && (
+          <span className="filtros__total">
+            {total.toLocaleString("pt-BR")} {total === 1 ? "cliente" : "clientes"}
+          </span>
+        )}
       </div>
       <ErroCaixa erro={lista.error} titulo="Não foi possível carregar os clientes" />
-      <div className="tabela-caixa">
+      <div className="tabela-caixa" ref={topo}>
         <table className="tabela">
           <thead>
             <tr>
@@ -85,6 +117,17 @@ export function Clientes() {
           </tbody>
         </table>
       </div>
+      {paginas > 1 && (
+        <nav className="paginacao" aria-label="Páginas da lista de clientes">
+          <span className="num">
+            {((atual - 1) * POR_PAGINA + 1).toLocaleString("pt-BR")}–{Math.min(atual * POR_PAGINA, total).toLocaleString("pt-BR")} de{" "}
+            {total.toLocaleString("pt-BR")}
+          </span>
+          <button className="btn btn--pequeno" disabled={atual <= 1} onClick={() => irPara(atual - 1)}>Anterior</button>
+          <span>Página {atual} de {paginas}</span>
+          <button className="btn btn--pequeno" disabled={atual >= paginas} onClick={() => irPara(atual + 1)}>Próxima</button>
+        </nav>
+      )}
       {editando && <EditarCliente inicial={editando} fechar={() => setEditando(null)} />}
       {importando && (
         <Dialogo titulo="Cadastrar clientes a partir de XMLs" fechar={() => setImportando(false)}>
