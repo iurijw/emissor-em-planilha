@@ -19,10 +19,10 @@ from emissor.nfse.constants import (
     NS_NFSE,
     SERIE_API_MAX,
     SERIE_API_MIN,
-    VERSAO_LEIAUTE,
     dest_em_infdps,
     eh_nt009,
     leiaute,
+    versao_do_leiaute,
 )
 from emissor.nfse.documentos import documento_valido
 from emissor.nfse.models import (
@@ -207,7 +207,8 @@ def build_dps(inp: DpsInput) -> etree._Element:
         raise DpsBuildError("Descrição do serviço é obrigatória.")
 
     dps = etree.Element(f"{{{NS_NFSE}}}DPS", nsmap={None: NS_NFSE})
-    dps.set("versao", VERSAO_LEIAUTE)
+    pasta = leiaute(inp.ambiente, inp.dh_emi)
+    dps.set("versao", versao_do_leiaute(pasta))
     inf = _sub(dps, "infDPS")
     inf.set("Id", id_dps(cfg.c_mun_emissor, cfg.cnpj, serie_int, inp.n_dps))
 
@@ -219,7 +220,6 @@ def build_dps(inp: DpsInput) -> etree._Element:
     # Competência = data da emissão (requisito do usuário).
     _sub(inf, "dCompet", inp.dh_emi.date().isoformat())
     _sub(inf, "tpEmit", cfg.tp_emit)
-    pasta = leiaute(inp.ambiente, inp.dh_emi)
     nt009 = eh_nt009(pasta)
     dest_inf = dest_em_infdps(pasta)
     if nt009:

@@ -11,3 +11,7 @@ Arquivos oficiais sem alteracao, exceto tiposSimples_v1.01.xsd (TSChaveNFSe): o 
 '[0-9]{6}([0-9A-Z]{14})[0-9]{30}' poe as letras nas posicoes 7-20 da chave, mas a inscricao federal fica nas
 posicoes 10-23 (cMun 7 + ambiente gerador 1 + tipo de inscricao 1, como em TSIdNFSe e TSIdPedRegEvt). Trocado por
 '[0-9]{9}[0-9A-Z]{14}[0-9]{27}': aceita as mesmas chaves numericas e as de prestador com CNPJ alfanumerico.
+
+Chave de acesso da NT 009 v1.02 (item 2.17, 08/12/2026): o codigo aleatorio passou a ter 4 caracteres alfanumericos
+nas posicoes 46-49. TSChaveNFSe, TSIdNFSe, TSIdPedRegEvt, TSIdEvento e TSIdNumEvento aceitam letras ali
+('...[0-9]{22}[0-9A-Z]{4}[0-9]'), para validar e cancelar notas com a chave nova em qualquer pacote.

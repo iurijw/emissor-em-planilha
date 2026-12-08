@@ -1,4 +1,4 @@
-﻿"""Constantes do Sistema Nacional NFS-e (leiaute 1.01)."""
+"""Constantes do Sistema Nacional NFS-e (leiaute 1.01)."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from zoneinfo import ZoneInfo
 
 NS_NFSE = "http://www.sped.fazenda.gov.br/nfse"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
-VERSAO_LEIAUTE = "1.02"
+VERSAO_LEIAUTE = "1.01"
 
-# Faixas de sÃ©rie da DPS por canal de emissÃ£o (fora da faixa â†’ rejeiÃ§Ã£o E0010).
+# Faixas de série da DPS por canal de emissão (fora da faixa → rejeição E0010).
 SERIE_API_MIN = 1
 SERIE_API_MAX = 49999
 
@@ -18,7 +18,7 @@ URL_CONSULTA_PUBLICA = "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={ch
 
 
 class Ambiente(StrEnum):
-    """``tpAmb`` da DPS: 1 = ProduÃ§Ã£o, 2 = HomologaÃ§Ã£o (ProduÃ§Ã£o Restrita)."""
+    """``tpAmb`` da DPS: 1 = Produção, 2 = Homologação (Produção Restrita)."""
 
     PRODUCAO = "1"
     HOMOLOGACAO = "2"
@@ -39,41 +39,47 @@ class Ambiente(StrEnum):
 
     @property
     def descricao(self) -> str:
-        return {Ambiente.PRODUCAO: "ProduÃ§Ã£o", Ambiente.HOMOLOGACAO: "HomologaÃ§Ã£o (ProduÃ§Ã£o Restrita)"}[self]
+        return {Ambiente.PRODUCAO: "Produção", Ambiente.HOMOLOGACAO: "Homologação (Produção Restrita)"}[self]
 
 
 # Pasta do XSD (``xsd/<pasta>``) usada em cada ambiente. A NT 009 (finNFSe em infDPS, CST/cClassTrib em
-# IBSCBS/valores/trib, vAjusteBC) entrou na ProduÃ§Ã£o Restrita em 20/10/2026 e entra na ProduÃ§Ã£o em 01/12/2026
-# (comunicado do CGNFS-e de 20/10/2026: o leiaute atual vale atÃ© 30/11/2026). O builder e o XSD seguem ``leiaute()``.
-# Em 25/11/2026 a ProduÃ§Ã£o Restrita passou ao pacote "Esquemas XSD ProduÃ§Ã£o Restrita 20261124" (``v1_01_nt009_20261124``):
-# indDest/dest saem do grupo IBSCBS e vÃ£o para infDPS (indDest obrigatÃ³rio em toda DPS, logo depois de toma), o comExt
-# troca vServMoeda/nDI/nRE por nFatura/vFatura/nDUIMP/nDUE/nContCambio e entram condomÃ­nios, cMun do evento e
-# vAjusteBCIBSCBSComExt. A ProduÃ§Ã£o continua indo para ``v1_01_nt009`` (20/10) em 01/12 atÃ© a Sefin publicar o pacote de
-# produÃ§Ã£o: se ele for o de 24/11, basta trocar ``LEIAUTE_NT009_PRODUCAO``.
-# Em 26/11/2026 de manhÃ£ a ProduÃ§Ã£o Restrita recusou indDest em infDPS (E1235, "esperado interm, serv") e, Ã  tarde,
-# passou a exigi-lo (E1235, "esperado indDest", visto Ã s 15:45 e em 27/11): a Sefin troca de pacote sem aviso. Por isso
-# o pacote da NT 009 de cada ambiente Ã© sÃ³ o ponto de partida: uma recusa E1235 sobre o indDest troca o pacote do
-# ambiente (``usar_pacote``) e a mesma DPS Ã© montada de novo e reenviada (``services/emissao.py``). A troca vale
-# para o processo inteiro atÃ© o servidor reiniciar.
-# Em 30/11/2026 a pÃ¡gina "AtualizaÃ§Ãµes e ImplantaÃ§Ãµes" do gov.br ainda nÃ£o tinha a NT 009 na coluna ProduÃ§Ã£o e o
-# comunicado de 29/10/2026 diz sÃ³ que os releases 1 a 3 "deverÃ£o estar em produÃ§Ã£o em 01/12/2026", com cronograma formal
-# a publicar. Por isso, em produÃ§Ã£o, o pacote de 01/12 tambÃ©m Ã© sÃ³ o ponto de partida: um E1235 da Sefin (falha de
+# IBSCBS/valores/trib, vAjusteBC) entrou na Produção Restrita em 20/10/2026 e entra na Produção em 01/12/2026
+# (comunicado do CGNFS-e de 20/10/2026: o leiaute atual vale até 30/11/2026). O builder e o XSD seguem ``leiaute()``.
+# Em 25/11/2026 a Produção Restrita passou ao pacote "Esquemas XSD Produção Restrita 20261124" (``v1_01_nt009_20261124``):
+# indDest/dest saem do grupo IBSCBS e vão para infDPS (indDest obrigatório em toda DPS, logo depois de toma), o comExt
+# troca vServMoeda/nDI/nRE por nFatura/vFatura/nDUIMP/nDUE/nContCambio e entram condomínios, cMun do evento e
+# vAjusteBCIBSCBSComExt. A Produção continua indo para ``v1_01_nt009`` (20/10) em 01/12 até a Sefin publicar o pacote de
+# produção: se ele for o de 24/11, basta trocar ``LEIAUTE_NT009_PRODUCAO``.
+# Em 26/11/2026 de manhã a Produção Restrita recusou indDest em infDPS (E1235, "esperado interm, serv") e, à tarde,
+# passou a exigi-lo (E1235, "esperado indDest", visto às 15:45 e em 27/11): a Sefin troca de pacote sem aviso. Por isso
+# o pacote da NT 009 de cada ambiente é só o ponto de partida: uma recusa E1235 sobre o indDest troca o pacote do
+# ambiente (``usar_pacote``) e a mesma DPS é montada de novo e reenviada (``services/emissao.py``). A troca vale
+# para o processo inteiro até o servidor reiniciar.
+# Em 30/11/2026 a página "Atualizações e Implantações" do gov.br ainda não tinha a NT 009 na coluna Produção e o
+# comunicado de 29/10/2026 diz só que os releases 1 a 3 "deverão estar em produção em 01/12/2026", com cronograma formal
+# a publicar. Por isso, em produção, o pacote de 01/12 também é só o ponto de partida: um E1235 da Sefin (falha de
 # esquema, nada registrado) faz a mesma DPS ser montada e reenviada nos outros pacotes, inclusive no leiaute anterior
-# (``pacotes_alternativos``/``usar_pacote``), e o pacote aceito vale para as prÃ³ximas notas atÃ© o servidor reiniciar.
+# (``pacotes_alternativos``/``usar_pacote``), e o pacote aceito vale para as próximas notas até o servidor reiniciar.
+# Em 08/12/2026 os releases 1 a 3 da NT 009 (leiaute 1.02, ``versao="1.02"``) entraram na Produção e na Produção
+# Restrita. O gov.br diz que a 1.02 vai por endpoints novos, em convivência com a 1.01, mas não publicou os endereços
+# nem o XSD; integradores relatam E1235 sobre o atributo ``versao`` nos endpoints atuais (na Produção Restrita desde
+# 07/12), e a produção ainda aceitava a 1.01 em 08/12. Por isso a 1.02 (``v1_02``, cópia do pacote de 24/11 com
+# ``versao="1.02"``) entra só como mais um pacote a tentar depois de um E1235, nos dois ambientes.
 LEIAUTE_ANTERIOR = "v1_01"
 LEIAUTE_NT009 = "v1_01_nt009"
 LEIAUTE_NT009_20261124 = "v1_01_nt009_20261124"
-LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124)
-# Pacotes que a Sefin de produÃ§Ã£o pode estar usando a partir de 01/12, na ordem em que sÃ£o tentados.
-LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR)
-# Pacote da produÃ§Ã£o para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda nÃ£o tiver trocado).
+LEIAUTE_V102 = "v1_02"
+LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_V102)
+# Pacotes que a Sefin de produção pode estar usando a partir de 01/12, na ordem em que são tentados.
+LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR, LEIAUTE_V102)
+# Pacote da produção para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda não tiver trocado).
 LEIAUTE_NT009_PRODUCAO = LEIAUTE_NT009
 INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo"))
 LEIAUTE_NT009_HOMOLOGACAO = LEIAUTE_NT009_20261124
 
 
 def leiaute(ambiente: Ambiente, quando: datetime | None = None) -> str:
-    """Pasta do XSD do ambiente na data ``quando`` (com fuso; sem ela, agora). A homologaÃ§Ã£o jÃ¡ estÃ¡ toda na NT 009."""
+    """Pasta do XSD do ambiente na data ``quando`` (com fuso; sem ela, agora). A homologação já está toda na NT 009."""
     quando = quando or datetime.now(ZoneInfo("America/Sao_Paulo"))
     if ambiente is Ambiente.HOMOLOGACAO:
         return LEIAUTE_NT009_HOMOLOGACAO
@@ -82,7 +88,7 @@ def leiaute(ambiente: Ambiente, quando: datetime | None = None) -> str:
 
 def pacotes_alternativos(ambiente: Ambiente, enviado: str) -> list[str]:
     """Outros pacotes a tentar quando a Sefin recusa a DPS no pacote ``enviado`` por falha de esquema (E1235). Na
-    homologaÃ§Ã£o sÃ³ os da NT 009; na produÃ§Ã£o tambÃ©m o leiaute anterior (a troca de 01/12 pode atrasar)."""
+    homologação só os da NT 009; na produção também o leiaute anterior (a troca de 01/12 pode atrasar)."""
     todos = LEIAUTES_NT009 if ambiente is Ambiente.HOMOLOGACAO else LEIAUTES_PRODUCAO
     if enviado not in todos:
         return []
@@ -90,7 +96,7 @@ def pacotes_alternativos(ambiente: Ambiente, enviado: str) -> list[str]:
 
 
 def usar_pacote(ambiente: Ambiente, pasta: str) -> None:
-    """Passa o ambiente ao pacote ``pasta`` (na produÃ§Ã£o, para as DPS desde 01/12). Vale atÃ© o servidor reiniciar."""
+    """Passa o ambiente ao pacote ``pasta`` (na produção, para as DPS desde 01/12). Vale até o servidor reiniciar."""
     global LEIAUTE_NT009_HOMOLOGACAO, LEIAUTE_NT009_PRODUCAO
     if ambiente is Ambiente.HOMOLOGACAO:
         LEIAUTE_NT009_HOMOLOGACAO = pasta
@@ -99,10 +105,15 @@ def usar_pacote(ambiente: Ambiente, pasta: str) -> None:
 
 
 def eh_nt009(pasta: str) -> bool:
-    """O leiaute Ã© da NT 009 (qualquer pacote)."""
+    """O leiaute é da NT 009 (qualquer pacote)."""
     return pasta in LEIAUTES_NT009
 
 
 def dest_em_infdps(pasta: str) -> bool:
-    """indDest/dest em infDPS (pacote de 24/11/2026) em vez do grupo IBSCBS."""
-    return pasta == LEIAUTE_NT009_20261124
+    """indDest/dest em infDPS (pacote de 24/11/2026 e leiaute 1.02) em vez do grupo IBSCBS."""
+    return pasta in (LEIAUTE_NT009_20261124, LEIAUTE_V102)
+
+
+def versao_do_leiaute(pasta: str) -> str:
+    """Atributo ``versao`` da DPS e do pedido de evento no pacote ``pasta``."""
+    return "1.02" if pasta == LEIAUTE_V102 else VERSAO_LEIAUTE

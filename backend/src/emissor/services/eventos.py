@@ -28,9 +28,9 @@ from emissor import config, empresas
 from emissor.db import Emissao, EventoNFSe, SincronizacaoADN, agora, obter_config, para_local, sessao
 from emissor.logging_setup import bind_context
 from emissor.nfse.client import SefinClient
-from emissor.nfse.constants import Ambiente
+from emissor.nfse.constants import Ambiente, leiaute, versao_do_leiaute
 from emissor.nfse.danfse.render import gerar_danfse
-from emissor.nfse.emissao import agora_emissao
+from emissor.nfse.emissao import agora_emissao, recusa_do_pacote
 from emissor.nfse.errors import SefinError
 from emissor.nfse.eventos import (
     MOTIVOS_CANCELAMENTO,
@@ -214,20 +214,33 @@ def cancelar(
     autor = fiscal.cnpj
     amb = Ambiente(e.ambiente)
     kw = {"dormir": dormir} if dormir else {}
+    dh_evento = agora_emissao()
+    # Versão do pedido: a do pacote em uso no ambiente (1.02 depois que a Sefin recusou a DPS nos outros, NT 009).
+    versao = versao_do_leiaute(leiaute(amb))
     with bind_context(emissao_id=e.id):
-        _, pedido = preparar_cancelamento(
-            cert,
-            chave=e.chave_acesso,
-            autor=autor,
-            ambiente=amb,
-            c_motivo=c_motivo,
-            x_motivo=x_motivo,
-            dh_evento=agora_emissao(),
-        )
+        _, pedido = _pedido_cancelamento(cert, e, autor, amb, c_motivo, x_motivo, dh_evento, versao)
         log.info("pedido de cancelamento", extra={"chave": e.chave_acesso, "c_motivo": c_motivo, "ambiente": amb.name})
         with _fabrica(client_factory)(amb, cert) as client:
             try:
-                resultado = enviar_cancelamento(client, e.chave_acesso, pedido, **kw)
+                try:
+                    resultado = enviar_cancelamento(client, e.chave_acesso, pedido, **kw)
+                except SefinError as err:
+                    if not recusa_do_pacote(err):
+                        raise
+                    # E1235 (falha de esquema, nada registrado): a Sefin está na outra versão do leiaute (1.01 x 1.02,
+                    # NT 009 de 08/12/2026). O mesmo pedido vai uma vez na outra versão.
+                    outra = "1.01" if versao == "1.02" else "1.02"
+                    log.warning(
+                        "a Sefin recusou o pedido de cancelamento na versão %s (E1235); reenviando na %s",
+                        versao,
+                        outra,
+                        extra={"chave": e.chave_acesso, "erro": err.as_dict()},
+                    )
+                    _, pedido = _pedido_cancelamento(cert, e, autor, amb, c_motivo, x_motivo, dh_evento, outra)
+                    try:
+                        resultado = enviar_cancelamento(client, e.chave_acesso, pedido, **kw)
+                    except SefinError as err2:
+                        raise (err if recusa_do_pacote(err2) else err2) from None
             except SefinError as err:
                 if any((m.codigo or "").upper() == "E0840" for m in err.mensagens):
                     # A nota já tem evento que impede o cancelamento: traz a situação real.
@@ -252,6 +265,19 @@ def cancelar(
         webhooks.notificar_emissao(e.id, "nota.cancelada")
     aviso = "O cancelamento já estava registrado na Sefin; situação atualizada." if resultado.recuperado else None
     return ResultadoCancelamento(_carregar_emissao(e.id), aviso)
+
+
+def _pedido_cancelamento(cert, e: Emissao, autor, amb, c_motivo, x_motivo, dh_evento, versao) -> tuple[str, bytes]:
+    return preparar_cancelamento(
+        cert,
+        chave=e.chave_acesso,
+        autor=autor,
+        ambiente=amb,
+        c_motivo=c_motivo,
+        x_motivo=x_motivo,
+        dh_evento=dh_evento,
+        versao=versao,
+    )
 
 
 def _reconciliar(client: SefinClient, e: Emissao) -> Emissao | None:

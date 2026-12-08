@@ -19,6 +19,7 @@ from emissor.nfse.constants import (
     LEIAUTE_ANTERIOR,
     LEIAUTE_NT009,
     LEIAUTE_NT009_20261124,
+    LEIAUTE_V102,
     NS_NFSE,
     Ambiente,
     eh_nt009,
@@ -65,6 +66,12 @@ def leiaute_do_documento(root: etree._Element) -> str:
                 continue
             break
     pasta = leiaute(ambiente, quando)
+    # Leiaute 1.02 (NT 009, 08/12/2026): sai do atributo versao do documento, da DPS ou do pedido de evento.
+    versoes = [root.get("versao")] + [
+        el.get("versao") for tag in ("DPS", "pedRegEvento") for el in root.iterfind(f".//{{{NS_NFSE}}}{tag}")
+    ]
+    if "1.02" in versoes:
+        return LEIAUTE_V102
     inf = root if etree.QName(root).localname == "infDPS" else root.find(f".//{{{NS_NFSE}}}infDPS")
     if inf is None:
         return pasta

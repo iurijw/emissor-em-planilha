@@ -1122,6 +1122,43 @@ def test_sefin_troca_o_pacote_da_nt009(api, sim, pfx_bytes, nfse_exemplo_bytes):
     assert sum(r["erros"][0]["Codigo"] == "E1235" for r in sim.rejeicoes) == 2
 
 
+def test_sefin_que_exige_a_versao_102(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """NT 009 v1.02 (08/12/2026): se a Sefin passa a recusar versao="1.01" com E1235, a mesma DPS vai de novo nos
+    outros pacotes até a 1.02, as próximas notas já saem nela, a chave nova (letras nas posições 46-49) é aceita e o
+    cancelamento sai na 1.02."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    sim.pacote_nt009 = "v1_02"
+    e = _emitir(api, ids)["emissoes"][0]
+    _conferir_nota(api, sim, e, documento=TOMADOR_CNPJ, valor="10.00")
+    enviadas = sim.dps_recebidas
+    assert [etree.fromstring(d).get("versao") for d in enviadas] == ["1.01", "1.01", "1.02"]
+    assert len({etree.fromstring(d).find(f"{N}infDPS").get("Id") for d in enviadas}) == 1, "sempre a mesma DPS"
+    assert re.fullmatch(r"\d{45}[0-9A-Z]{4}\d", e["chave_acesso"]) and not e["chave_acesso"][45:49].isdigit()
+    antes = len(sim.dps_recebidas)
+    assert _emitir(api, ids)["contagem"] == {"autorizada": 1}
+    assert len(sim.dps_recebidas) == antes + 1
+    r = api.post(f"/api/emissoes/{e['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor digitado errado"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelada"
+    assert [etree.fromstring(p).get("versao") for p in sim.pedidos_recebidos] == ["1.02"]
+    assert validar_evento(sim.notas[e["chave_acesso"]].eventos["101101"]) == []
+
+
+def test_cancelamento_vai_na_outra_versao_depois_de_e1235(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """Nota emitida na 1.01 e a Sefin passa a exigir a 1.02 depois: o pedido recusado por esquema (E1235, nada
+    registrado) vai uma vez na outra versão."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    e = _emitir(api, ids)["emissoes"][0]
+    assert e["status"] == "autorizada"
+    sim.pacote_nt009 = "v1_02"
+    r = api.post(f"/api/emissoes/{e['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor digitado errado"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelada"
+    assert [etree.fromstring(p).get("versao") for p in sim.pedidos_recebidos] == ["1.01", "1.02"]
+
+
 def test_producao_segue_o_pacote_que_a_sefin_aceita(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
     """A produção passa à NT 009 em 01/12/2026 sem cronograma formal: se a Sefin de produção ainda estiver no leiaute
     anterior (ou em outro pacote da NT 009), a mesma DPS vai de novo no pacote que ela aceita, e as próximas notas já
@@ -1172,7 +1209,7 @@ def test_recusa_de_esquema_em_todos_os_pacotes(api, sim, pfx_bytes, nfse_exemplo
     assert e["status"] == "rejeitada"
     assert "E1235" in str(e["erro"])
     assert constants.leiaute(constants.Ambiente.PRODUCAO) == constants.LEIAUTE_NT009
-    assert len(sim.dps_recebidas) == 3, "um envio por pacote"
+    assert len(sim.dps_recebidas) == 4, "um envio por pacote"
 
 
 def test_producao_usa_outro_endereco_e_outra_numeracao(api, sim, pfx_bytes, nfse_exemplo_bytes):

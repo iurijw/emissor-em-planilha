@@ -582,3 +582,40 @@ def test_cancelar_nota_ja_substituida_no_portal_atualiza_situacao(api, falsa, pf
     r = api.post(f"/api/emissoes/{e1['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor errado na nota"})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "substituida" and "já estava substituida" in r.json()["aviso"]
+
+
+def test_chave_da_nt009_v102_com_letras_no_codigo_aleatorio(certificado):
+    """NT 009 v1.02, item 2.17 (08/12/2026): série da DPS na chave e código aleatório de 4 caracteres alfanuméricos
+    (posições 46-49). O pedido sai e valida em 1.01 e em 1.02; letras fora dessas posições continuam recusadas."""
+    chave = "4205407" + "2" + "2" + CNPJ_PRESTADOR + "0" * 12 + "7" + "2612" + "00001" + "0LIJ" + "1"
+    assert len(chave) == 50
+    for versao in ("1.01", "1.02"):
+        id_ped, xml = preparar_cancelamento(
+            certificado,
+            chave=chave,
+            autor=CNPJ_PRESTADOR,
+            ambiente=Ambiente.HOMOLOGACAO,
+            c_motivo="1",
+            x_motivo="Valor digitado errado na nota",
+            dh_evento=DH,
+            versao=versao,
+        )
+        assert id_ped == f"PRE{chave}101101"
+        assert f'versao="{versao}"' in xml.decode()
+        assert validar_pedido_evento(xml) == []
+    errada = chave[:30] + "A" + chave[31:]
+    with pytest.raises(SefinError) as exc:
+        _pedido(certificado, chave=errada)
+    assert "Chave de acesso inválida" in str(exc.value.as_dict())
+
+
+def test_leiaute_102_pelo_atributo_versao(certificado):
+    from emissor.nfse.xsd import leiaute_do_documento
+
+    _, xml = _pedido(certificado)
+    assert leiaute_do_documento(etree.fromstring(xml)) != "v1_02"
+    ped = etree.fromstring(xml)
+    ped.set("versao", "1.02")
+    assert leiaute_do_documento(ped) == "v1_02"
+    # no pacote da 1.02 só vale versao="1.02"; nos outros, 1.01
+    assert validar_pedido_evento(xml, "v1_02")
