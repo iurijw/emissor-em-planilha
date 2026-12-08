@@ -18,8 +18,10 @@ Os códigos dos erros que não estão documentados no CLAUDE.md levam o prefixo 
 from __future__ import annotations
 
 import json
+import random
 import re
 import secrets
+import string
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
@@ -133,6 +135,8 @@ class SefinSimulada:
         self.fora_do_ar: bool = False  # 503 em tudo
         # (município, cTribNac) que a prefeitura não administra: E0312 na emissão e nada na parametrização.
         self.servicos_nao_administrados: set[tuple[str, str]] = set()
+        # CNC sem a inscrição municipal do prestador (Produção Restrita): DPS com prest/IM recusada com E0120
+        self.cnc_sem_im = False
         # pacote da NT 009 que a "Sefin" usa (None = aceita qualquer um): com outro, recusa com o E1235 real
         self.pacote_nt009: str | None = None
         # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
@@ -213,11 +217,20 @@ class SefinSimulada:
         """E1235 como a Produção Restrita deu em 26/11/2026 (indDest recusado) e em 27/11/2026 (indDest exigido)."""
         if self.pacote_nt009 is None:
             return None
+        ns = "in namespace 'http://www.sped.fazenda.gov.br/nfse'"
+        versao = etree.fromstring(dps).get("versao")
+        if (self.pacote_nt009 == "v1_02") != (versao == "1.02"):
+            # Como a Produção Restrita desde 07/12/2026 (relato de integradores): a 1.01 é recusada pelo atributo
+            comp = f"The 'versao' attribute is invalid - The value '{versao}' is invalid according to its datatype"
+            corpo = {"erros": [{"Codigo": "E1235", "Descricao": "Falha no esquema XML do DF-e.", "Complemento": comp}]}
+            self.rejeicoes.append(corpo)
+            return httpx.Response(400, json=corpo)
+        if self.pacote_nt009 == "v1_02":
+            return None
         tem = etree.fromstring(dps).find(f"{N}infDPS/{N}indDest") is not None
         quer = self.pacote_nt009 == "v1_01_nt009_20261124"
         if tem == quer:
             return None
-        ns = "in namespace 'http://www.sped.fazenda.gov.br/nfse'"
         if quer:
             comp = f"The element 'infDPS' {ns} has invalid child element 'serv' {ns}. List of possible elements expected: 'indDest' {ns}."
         else:
@@ -246,6 +259,12 @@ class SefinSimulada:
         if problema:
             return self._rejeitar(*problema)
         root = etree.fromstring(dps)
+        if self.cnc_sem_im and root.find(f"{N}infDPS/{N}prest/{N}IM") is not None:
+            return self._rejeitar(
+                "E0120",
+                "IM do prestador não deve ser informado, pois não existem informações complementares registradas no "
+                "CNC NFS-e do município emissor informado na DPS.",
+            )
         inf = root.find(f"{N}infDPS")
 
         def t(caminho: str) -> str | None:
@@ -368,7 +387,12 @@ class SefinSimulada:
         self.n_dfse += 1
         c_mun = t("cLocEmi")
         tp_insc = "1" if len(prest_doc) == 11 else "2"
-        base = f"{c_mun}2{tp_insc}{prest_doc.zfill(14)}{self.numero:013d}{agora:%y%m}{self.numero:09d}"
+        v102 = dps.get("versao") == "1.02"
+        if v102:  # NT 009 v1.02, item 2.17: série da DPS (5) + código aleatório de 4 caracteres alfanuméricos
+            aleat = "".join(random.choices(string.ascii_uppercase + string.digits, k=3)) + "X"
+            base = f"{c_mun}2{tp_insc}{prest_doc.zfill(14)}{self.numero:013d}{agora:%y%m}{int(t('serie')):05d}{aleat}"
+        else:
+            base = f"{c_mun}2{tp_insc}{prest_doc.zfill(14)}{self.numero:013d}{agora:%y%m}{self.numero:09d}"
         chave = base + _dv_mod11(base)
 
         v_serv = Decimal(t("valores/vServPrest/vServ"))
@@ -404,7 +428,7 @@ class SefinSimulada:
         c_loc = t("serv/locPrest/cLocPrestacao") or c_mun
         nome_mun = (codes.municipio(c_loc) or ("MUNICIPIO",))[0]
 
-        nfse = etree.Element(f"{N}NFSe", nsmap={None: NS_NFSE}, versao="1.01")
+        nfse = etree.Element(f"{N}NFSe", nsmap={None: NS_NFSE}, versao="1.02" if v102 else "1.01")
         inf = etree.SubElement(nfse, f"{N}infNFSe", Id=f"NFS{chave}")
 
         def sub(pai: etree._Element, tag: str, texto: str | None = None) -> etree._Element:
@@ -522,6 +546,9 @@ class SefinSimulada:
             self.rejeicoes.append(corpo)
             return httpx.Response(400, json=corpo)
 
+        versao = etree.fromstring(pedido).get("versao")
+        if self.pacote_nt009 and (self.pacote_nt009 == "v1_02") != (versao == "1.02"):
+            return rejeitar("E1235", f"Falha no esquema XML do DF-e. The value '{versao}' is invalid (versao).")
         problema = self._conferir_documento(pedido, cert, "infPedReg", validar_pedido_evento)
         if problema:
             return rejeitar(*problema)
@@ -564,7 +591,7 @@ class SefinSimulada:
 
     def _registrar_evento(self, nota: NotaSimulada, pedido: etree._Element, tipo: str) -> bytes:
         id_ped = pedido.find(f"{N}infPedReg").get("Id")
-        ev = etree.Element(f"{N}evento", nsmap={None: NS_NFSE}, versao="1.01")
+        ev = etree.Element(f"{N}evento", nsmap={None: NS_NFSE}, versao=pedido.get("versao", "1.01"))
         inf = etree.SubElement(ev, f"{N}infEvento", Id=f"EVT{id_ped[3:]}001")
         self.n_dfse += 1
         for tag, v in [

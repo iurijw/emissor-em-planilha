@@ -123,17 +123,19 @@ def build_pedido_cancelamento(
     c_motivo: str,
     x_motivo: str,
     dh_evento: datetime,
+    versao: str = VERSAO_LEIAUTE,
 ) -> etree._Element:
-    """Monta o ``pedRegEvento`` de cancelamento (sem assinatura)."""
-    # Posições 10-23 = inscrição federal do emitente (CNPJ alfanumérico tem letras).
-    if not re.fullmatch(r"\d{9}[0-9A-Z]{14}\d{27}", chave or ""):
+    """Monta o ``pedRegEvento`` de cancelamento (sem assinatura). ``versao``: 1.01 ou 1.02 (NT 009, 08/12/2026)."""
+    # Posições 10-23 = inscrição federal do emitente (CNPJ alfanumérico tem letras); 46-49 = código aleatório, que na
+    # NT 009 v1.02 (item 2.17) passou a ter 4 caracteres alfanuméricos.
+    if not re.fullmatch(r"\d{9}[0-9A-Z]{14}\d{22}[0-9A-Z]{4}\d", chave or ""):
         raise EventoBuildError(f"Chave de acesso inválida: {chave!r} (são 50 caracteres).")
     if c_motivo not in MOTIVOS_CANCELAMENTO:
         raise EventoBuildError("Motivo do cancelamento deve ser 1 (erro na emissão), 2 (serviço não prestado) ou 9.")
     doc = normalizar_documento(autor) or ""
     if len(doc) not in (11, 14):
         raise EventoBuildError(f"CNPJ/CPF do autor inválido: {autor!r}.")
-    root = etree.Element(f"{{{NS_NFSE}}}pedRegEvento", nsmap={None: NS_NFSE}, versao=VERSAO_LEIAUTE)
+    root = etree.Element(f"{{{NS_NFSE}}}pedRegEvento", nsmap={None: NS_NFSE}, versao=versao)
     inf = _sub(root, "infPedReg")
     inf.set("Id", id_pedido_evento(chave, TIPO_CANCELAMENTO))
     _sub(inf, "tpAmb", ambiente.value)

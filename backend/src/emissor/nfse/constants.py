@@ -60,12 +60,18 @@ class Ambiente(StrEnum):
 # a publicar. Por isso, em produção, o pacote de 01/12 também é só o ponto de partida: um E1235 da Sefin (falha de
 # esquema, nada registrado) faz a mesma DPS ser montada e reenviada nos outros pacotes, inclusive no leiaute anterior
 # (``pacotes_alternativos``/``usar_pacote``), e o pacote aceito vale para as próximas notas até o servidor reiniciar.
+# Em 08/12/2026 os releases 1 a 3 da NT 009 (leiaute 1.02, ``versao="1.02"``) entraram na Produção e na Produção
+# Restrita. O gov.br diz que a 1.02 vai por endpoints novos, em convivência com a 1.01, mas não publicou os endereços
+# nem o XSD; integradores relatam E1235 sobre o atributo ``versao`` nos endpoints atuais (na Produção Restrita desde
+# 07/12), e a produção ainda aceitava a 1.01 em 08/12. Por isso a 1.02 (``v1_02``, cópia do pacote de 24/11 com
+# ``versao="1.02"``) entra só como mais um pacote a tentar depois de um E1235, nos dois ambientes.
 LEIAUTE_ANTERIOR = "v1_01"
 LEIAUTE_NT009 = "v1_01_nt009"
 LEIAUTE_NT009_20261124 = "v1_01_nt009_20261124"
-LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124)
+LEIAUTE_V102 = "v1_02"
+LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_V102)
 # Pacotes que a Sefin de produção pode estar usando a partir de 01/12, na ordem em que são tentados.
-LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR)
+LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR, LEIAUTE_V102)
 # Pacote da produção para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda não tiver trocado).
 LEIAUTE_NT009_PRODUCAO = LEIAUTE_NT009
 INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo"))
@@ -104,5 +110,10 @@ def eh_nt009(pasta: str) -> bool:
 
 
 def dest_em_infdps(pasta: str) -> bool:
-    """indDest/dest em infDPS (pacote de 24/11/2026) em vez do grupo IBSCBS."""
-    return pasta == LEIAUTE_NT009_20261124
+    """indDest/dest em infDPS (pacote de 24/11/2026 e leiaute 1.02) em vez do grupo IBSCBS."""
+    return pasta in (LEIAUTE_NT009_20261124, LEIAUTE_V102)
+
+
+def versao_do_leiaute(pasta: str) -> str:
+    """Atributo ``versao`` da DPS e do pedido de evento no pacote ``pasta``."""
+    return "1.02" if pasta == LEIAUTE_V102 else VERSAO_LEIAUTE

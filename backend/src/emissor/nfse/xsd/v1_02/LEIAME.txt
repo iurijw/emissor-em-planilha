@@ -1,0 +1,10 @@
+Leiaute 1.02 da NT 009 (Releases 1 a 3, implantados em 08/12/2026 na Producao e na Producao Restrita segundo
+https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-da-nota-tecnica-009-entram-em-producao-em-07-de-dezembro).
+O gov.br ainda nao publicou o pacote XSD da 1.02 nem os enderecos dos "endpoints novos". Ate la, esta pasta e uma
+copia de ../v1_01_nt009_20261124 (a estrutura da NT 009 v1.02 de 23/10/2026: indDest/dest em infDPS, comExt novo,
+condominios) com dois patches locais:
+- TVerNFSe aceita so '1.02' (a DPS e o pedido de evento deste pacote saem com versao="1.02");
+- chave de acesso (TSChaveNFSe, TSIdNFSe, TSIdPedRegEvt, TSIdEvento, TSIdNumEvento) com o codigo aleatorio de 4 caracteres
+  alfanumericos nas posicoes 46-49 (NT 009 v1.02, item 2.17): '[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]'.
+Usado so quando a Sefin recusa a DPS dos outros pacotes com E1235 (pacotes_alternativos em nfse/constants.py).
+Quando o pacote oficial da 1.02 sair, trocar os arquivos desta pasta por ele (mantendo o patch da chave se preciso).
