@@ -1159,6 +1159,26 @@ def test_cancelamento_vai_na_outra_versao_depois_de_e1235(api, sim, pfx_bytes, n
     assert [etree.fromstring(p).get("versao") for p in sim.pedidos_recebidos] == ["1.01", "1.02"]
 
 
+def test_homologacao_reenvia_sem_a_inscricao_municipal_no_e0120(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """E0120 na Produção Restrita (CNC sem a IM da empresa): a mesma DPS vai de novo sem o prest/IM, sem a pessoa ter de
+    apagar a inscrição das configurações. Na produção o E0120 continua valendo."""
+    dados = _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    fiscal = dados["fiscal"] | {"inscricao_municipal": "12345"}
+    assert api.put("/api/config", json={"fiscal": fiscal}).status_code == 200
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    sim.cnc_sem_im = True
+    e = _emitir(api, ids)["emissoes"][0]
+    _conferir_nota(api, sim, e, documento=TOMADOR_CNPJ, valor="10.00")
+    enviadas = [etree.fromstring(d).find(f"{N}infDPS") for d in sim.dps_recebidas]
+    assert [d.find(f"{N}prest/{N}IM") is not None for d in enviadas] == [True, False]
+    assert len({d.get("Id") for d in enviadas}) == 1, "a mesma DPS"
+    assert api.get("/api/config").json()["fiscal"]["inscricao_municipal"] == "12345", "a configuração não muda"
+
+    assert api.put("/api/config", json={"ambiente": "1"}).status_code == 200
+    e = _emitir(api, ids)["emissoes"][0]
+    assert e["status"] == "rejeitada" and "E0120" in str(e["erro"])
+
+
 def test_producao_segue_o_pacote_que_a_sefin_aceita(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
     """A produção passa à NT 009 em 01/12/2026 sem cronograma formal: se a Sefin de produção ainda estiver no leiaute
     anterior (ou em outro pacote da NT 009), a mesma DPS vai de novo no pacote que ela aceita, e as próximas notas já

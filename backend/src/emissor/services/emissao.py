@@ -22,7 +22,7 @@ import queue
 import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -67,6 +67,17 @@ from emissor.services import tributacao as trib_service
 from emissor.services.clientes import para_tomador
 
 log = logging.getLogger(__name__)
+
+
+def _recusa_da_im(err: SefinError, amb: Ambiente, inp: DpsInput) -> bool:
+    """E0120 (IM do prestador sem informações complementares no CNC do município) na homologação, com a IM na DPS."""
+    return (
+        amb is Ambiente.HOMOLOGACAO
+        and bool(inp.config.inscricao_municipal)
+        and err.tipo is TipoErro.REJEICAO
+        and any(m.codigo == "E0120" for m in err.mensagens)
+    )
+
 
 ClientFactory = Callable[[Ambiente, Certificado], SefinClient]
 
@@ -780,13 +791,58 @@ class EmissionWorker:
                         return
                     id_dps, xml, inp = preparado
                     try:
-                        resultado = enviar_dps(client, id_dps, xml, **kw)
+                        resultado = self._enviar(e, inp, cert, amb, client, id_dps, xml, kw)
                     except SefinError as err:
-                        resultado = self._outro_pacote(e, err, inp, cert, amb, client, id_dps, xml, kw)
+                        if not _recusa_da_im(err, amb, inp):
+                            raise
+                        resultado = self._sem_im(e, err, inp, cert, amb, client, id_dps, kw)
             except SefinError as err:
                 self._falha(e, err)
                 return
             self._sucesso(e, resultado)
+
+    def _enviar(
+        self,
+        e: Emissao,
+        inp: DpsInput,
+        cert: Certificado,
+        amb: Ambiente,
+        client: SefinClient,
+        id_dps: str,
+        xml: bytes,
+        kw: dict,
+    ) -> ResultadoEmissao:
+        try:
+            return enviar_dps(client, id_dps, xml, **kw)
+        except SefinError as err:
+            return self._outro_pacote(e, err, inp, cert, amb, client, id_dps, xml, kw)
+
+    def _sem_im(
+        self,
+        e: Emissao,
+        err: SefinError,
+        inp: DpsInput,
+        cert: Certificado,
+        amb: Ambiente,
+        client: SefinClient,
+        id_dps: str,
+        kw: dict,
+    ) -> ResultadoEmissao:
+        """E0120 na homologação: o CNC da Produção Restrita não tem a inscrição municipal da empresa (cadastro próprio e
+        incompleto). A mesma DPS (mesmo Id, número e dhEmi) vai de novo sem o ``prest/IM``, sem a pessoa precisar apagar a
+        inscrição das configurações (que a produção pode exigir). Nada foi registrado na recusa, então não há duplicidade."""
+        sem = replace(inp, config=replace(inp.config, inscricao_municipal=None))
+        try:
+            _, outro = preparar_dps(sem, cert)
+        except (DpsBuildError, SefinError) as exc:
+            log.warning("a DPS sem a inscrição municipal não pôde ser montada: %s", exc)
+            raise err from None
+        log.warning(
+            "a Sefin recusou a inscrição municipal do prestador na homologação (E0120); reenviando sem ela",
+            extra={"id_dps": e.id_dps, "erro": err.as_dict()},
+        )
+        self._gravar_dps(e, outro)
+        return self._enviar(e, sem, cert, amb, client, id_dps, outro, kw)
 
     def _outro_pacote(
         self,
@@ -808,6 +864,7 @@ class EmissionWorker:
         if not recusa_do_pacote(err):
             raise err
         enviado = leiaute(amb, inp.dh_emi)
+        recusado = enviado
         for novo in pacotes_alternativos(amb, enviado):
             usar_pacote(amb, novo)
             try:
@@ -817,7 +874,7 @@ class EmissionWorker:
                 continue
             log.warning(
                 "a Sefin recusou a DPS no pacote %s (E1235); reenviando no pacote %s",
-                enviado,
+                recusado,
                 novo,
                 extra={"id_dps": e.id_dps, "erro": err.as_dict()},
             )
@@ -826,6 +883,7 @@ class EmissionWorker:
                 return enviar_dps(client, id_dps, outro, **kw)
             except SefinError as err2:
                 if recusa_do_pacote(err2):
+                    recusado = novo
                     continue
                 raise  # o esquema passou: este é o pacote da Sefin, e o erro (outra recusa, comunicação) vale
         usar_pacote(amb, enviado)  # nenhum outro pacote passou: volta ao de antes e a recusa original vale

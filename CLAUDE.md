@@ -70,6 +70,11 @@ recorrentes (escritórios de contabilidade, consultorias, prestadores com cartei
   da 1.02 (item 2.17: série + código aleatório de 4 caracteres alfanuméricos nas posições 46-49) é aceita em todos os
   pacotes. **Quando o XSD oficial e os endpoints novos saírem, trocar `xsd/v1_02` e conferir as URLs.** Testes:
   `test_sefin_que_exige_a_versao_102`, `test_cancelamento_vai_na_outra_versao_depois_de_e1235` (`sim.pacote_nt009 = "v1_02"`).
+- **E0120 na homologação (2026-12-08, pedido do Iuri):** o CNC da Produção Restrita muitas vezes não tem a inscrição
+  municipal da empresa e recusa a DPS com `prest/IM` (E0120). Só na homologação, o worker (`_sem_im` em
+  `services/emissao.py`) monta a mesma DPS (mesmo Id, número e `dhEmi`) sem o `IM` e reenvia, sem mexer nas
+  configurações (a produção pode exigir a inscrição). Na produção o E0120 continua aparecendo com a dica. Teste:
+  `test_homologacao_reenvia_sem_a_inscricao_municipal_no_e0120` (`sim.cnc_sem_im`).
 - Se a Sefin rejeitar a assinatura da DPS, trocar `C14N` em `backend/src/emissor/nfse/signer.py` para C14N 1.0
   inclusiva e registrar aqui.
 - Ambientes: o sistema alterna entre **Produção Restrita (homologação)** e **Produção** nas configurações.
@@ -1242,4 +1247,5 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-11-28 | Consulta `/dps` repetida só com os 42 dígitos quando a Sefin responde E2400 | A Produção Restrita passou a recusar o Id com "DPS" na consulta (checagem diária, só leitura); sem isso uma nota emitida com a resposta perdida ficaria como recusada |
 | 2026-11-27 | Homologação no pacote de 24/11 e, num E1235 sobre o indDest, a mesma DPS reenviada no outro pacote da NT 009 (homologação e produção) | Horas depois a Produção Restrita passou a exigir o indDest: a Sefin troca de pacote sem aviso, e acertar a versão a cada troca deixa os clientes parados |
 | 2026-12-08 | Leiaute 1.02 da NT 009 só como mais um pacote a tentar depois de um E1235 (DPS e cancelamento); padrão de cada ambiente intocado; chave com letras nas posições 46-49 aceita | A produção ainda aceitava a 1.01 em 08/12 e o XSD/endpoints da 1.02 não foram publicados; a Produção Restrita recusaria a 1.01 (relatos e o PR #125 de Ícaro Gaspar) |
+| 2026-12-08 | E0120 na homologação: a mesma DPS reenviada sem a inscrição municipal, sem mudar as configurações | Pedido do Iuri: o cadastro da Produção Restrita é incompleto e a pessoa não devia ter de apagar a inscrição (que a produção pode exigir) |
 | 2026-10-22 | Cada PR (do próprio repositório) publica a imagem `:pr-N` e move a `:dev`, que cada release também move; a instância `teste` da hospedagem segue a `:dev` (canal dev do painel) | Pedido do Iuri: conferir mudanças de tela na instância de testes antes de publicar a release para os clientes |

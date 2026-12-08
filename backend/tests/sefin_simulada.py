@@ -135,6 +135,8 @@ class SefinSimulada:
         self.fora_do_ar: bool = False  # 503 em tudo
         # (município, cTribNac) que a prefeitura não administra: E0312 na emissão e nada na parametrização.
         self.servicos_nao_administrados: set[tuple[str, str]] = set()
+        # CNC sem a inscrição municipal do prestador (Produção Restrita): DPS com prest/IM recusada com E0120
+        self.cnc_sem_im = False
         # pacote da NT 009 que a "Sefin" usa (None = aceita qualquer um): com outro, recusa com o E1235 real
         self.pacote_nt009: str | None = None
         # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
@@ -257,6 +259,12 @@ class SefinSimulada:
         if problema:
             return self._rejeitar(*problema)
         root = etree.fromstring(dps)
+        if self.cnc_sem_im and root.find(f"{N}infDPS/{N}prest/{N}IM") is not None:
+            return self._rejeitar(
+                "E0120",
+                "IM do prestador não deve ser informado, pois não existem informações complementares registradas no "
+                "CNC NFS-e do município emissor informado na DPS.",
+            )
         inf = root.find(f"{N}infDPS")
 
         def t(caminho: str) -> str | None:
