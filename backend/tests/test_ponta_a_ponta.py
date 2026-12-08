@@ -1654,6 +1654,8 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     # Clientes (BrasilAPI simulada)
     ok(api.post("/api/clientes/importar-xmls", files=[("arquivos", ("n.xml", nfse_exemplo_bytes))]))
     assert ok(api.get("/api/clientes", params={"q": "EXEMPLO"})).json()
+    pag = ok(api.get("/api/clientes", params={"q": "EXEMPLO", "pagina": 1, "por_pagina": 1})).json()
+    assert pag["total"] >= 1 and len(pag["itens"]) == 1 and pag["pagina"] == 1
     ok(api.get(f"/api/clientes/{TOMADOR_CNPJ}"))
     ok(api.post(f"/api/clientes/{TOMADOR_CNPJ}/consultar"))
     ok(api.put(f"/api/clientes/{TOMADOR_CPF}", json={"nome": "PESSOA FISICA"}))

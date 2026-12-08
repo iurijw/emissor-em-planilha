@@ -316,9 +316,24 @@ def _eh_numero(v: str) -> bool:
 
 
 @router.get("/clientes")
-def listar_clientes(q: str | None = None) -> list[dict[str, Any]]:
+def listar_clientes(
+    q: str | None = None, pagina: int | None = None, por_pagina: int = 50
+) -> list[dict[str, Any]] | dict[str, Any]:
+    """Sem `pagina`, a lista inteira (como antes); com ela, uma página e o total encontrado."""
     with sessao() as s:
-        return [cliente_dict(c) for c in cli_service.listar(s, q)]
+        itens = cli_service.listar(s, q)
+        if pagina is None:
+            return [cliente_dict(c) for c in itens]
+        por_pagina = max(1, min(por_pagina, 200))
+        ultima = max(1, -(-len(itens) // por_pagina))
+        pagina = min(max(pagina, 1), ultima)
+        inicio = (pagina - 1) * por_pagina
+        return {
+            "itens": [cliente_dict(c) for c in itens[inicio : inicio + por_pagina]],
+            "total": len(itens),
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+        }
 
 
 @router.get("/clientes/{documento}")
