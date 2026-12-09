@@ -57,7 +57,17 @@ ARQUIVO_NOVIDADES = config.PACKAGE_DIR / "data" / "novidades.md"
 _SECAO = re.compile(r"^## (\d+\.\d+\.\d+)(?: \((\d{2}/\d{2}/\d{4})\))?\s*$")
 
 # Nada disto é apagado nem substituído na atualização (relativo à pasta da instalação).
-PROTEGIDOS = ("data", "temp", ".git", "backend/.venv", "frontend/node_modules", "frontend/dist")
+PROTEGIDOS = (
+    "data",
+    "temp",
+    ".git",
+    "backend/.venv",
+    "frontend/node_modules",
+    "frontend/dist",
+    # a página nova é gerada à parte pelo iniciar.bat e só depois toma o lugar da dist
+    "frontend/dist-nova",
+    "frontend/dist-anterior",
+)
 # Pastas que são só do sistema: arquivo que saiu da versão nova é apagado (fora delas nada é apagado).
 ESPELHADAS = ("backend/src", "backend/tests", "backend/scripts", "frontend/src", "frontend/public", "docs", ".github")
 
@@ -463,6 +473,20 @@ def ultima_publicada() -> str | None:
     return max((v["versao"] for v in publicadas), key=versao_tupla)
 
 
+def _avisar(texto: str, erro: bool = False) -> None:
+    """Mostra na janela do iniciar.bat e guarda em ``data/logs/iniciar.log``.
+
+    Quem abre o sistema por uma tarefa agendada não vê a janela: o registro é o que conta o que aconteceu.
+    """
+    print(texto, file=sys.stderr if erro else sys.stdout, flush=True)
+    try:
+        config.LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with (config.LOG_DIR / "iniciar.log").open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%d/%m/%Y %H:%M:%S} {texto}\n")
+    except OSError:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     """``emissor-atualizar``: chamado pelo iniciar.bat a cada abertura.
 
@@ -476,27 +500,27 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     de = config.APP_VERSION
     ultima: str | None = None
-    print("Procurando versão nova do Emissor em Planilha...", flush=True)
+    _avisar("Procurando versão nova do Emissor em Planilha...")
     try:
         ultima = ultima_publicada()
         if ultima is None:
             raise AtualizacaoError("Não foi possível consultar as versões no GitHub (sem internet?).")
         if versao_tupla(ultima) <= versao_tupla(de):
-            print(f"Já está na versão mais recente ({de}).", flush=True)
+            _avisar(f"Já está na versão mais recente ({de}).")
             if pediu:
                 _gravar_resultado(True, de, None, "Já estava na versão mais recente.")
             return 0
-        print(f"Atualizando da versão {de} para a {ultima} (cópia do banco em data\\backups)...", flush=True)
+        _avisar(f"Atualizando da versão {de} para a {ultima} (cópia do banco em data\\backups)...")
         atualizar(inst, ultima)
     except Exception as e:  # noqa: BLE001 - qualquer falha: abre a versão de antes
         msg = str(e) if isinstance(e, AtualizacaoError) else f"Falha inesperada: {e}"
-        print(f"AVISO: a atualização não foi feita. {msg}", file=sys.stderr, flush=True)
+        _avisar(f"AVISO: a atualização não foi feita. {msg}", erro=True)
         _gravar_resultado(False, de, ultima, msg)
         return 0
     finally:
         pedido.unlink(missing_ok=True)
     _gravar_resultado(True, de, ultima, f"Atualizado da versão {de} para a {ultima}.")
-    print(f"Pronto: versão {ultima} instalada.", flush=True)
+    _avisar(f"Pronto: versão {ultima} instalada.")
     return CODIGO_ATUALIZADO
 
 

@@ -928,6 +928,16 @@ nova. Mockups escolhidos pelo Iuri: ícone A + linha do tempo A.
   (o cmd lê o .bat aos pedaços; o arquivo pode ter mudado). Conferido com o ZIP real da tag v0.9.0 (CRLF preservado).
 - **Atualização automática ao iniciar:** caixa na mesma janela (`PUT /api/atualizacoes/automatica`,
   `data/atualizacao.json`); o `emissor-atualizar` confere a última release a cada abertura.
+- **Abertura sem janela** (2026-12-09, pedido do Iuri): numa instalação aberta por tarefa agendada ("executar estando
+  o usuário conectado ou não"), a janela do `iniciar.bat` fica oculta. Depois de "Atualizar agora" para a 0.26.0, o
+  `npm run build` falhou (motivo perdido) e o `.bat` ficou parado no `pause`, com o sistema fora do ar. Agora a página
+  é gerada em `frontend/dist-nova` e só toma o lugar da `dist` quando fica pronta (`dist-anterior` durante a troca);
+  página ou dependências que falham são tentadas de novo (30 s, 30 s e depois a cada 5 min, sem `pause`); a partir da
+  segunda tentativa, com as dependências em ordem e a página anterior inteira, o sistema abre com ela (a página volta a
+  ser gerada na abertura seguinte). A saída do `npm ci`, do build e do `uv sync` e uma linha por passo vão para
+  `data/logs/iniciar.log` (o `emissor-atualizar` também grava lá, `_avisar`), que entra no arquivo de diagnóstico e
+  recomeça ao passar de 1 MB. Cada recomeço faz `popd` antes: o `pushd` de caminho UNC cria uma letra de unidade, e sem
+  o `popd` cada recomeço prendia uma letra nova (Z:, Y:, X:...).
 
 ### Padrões que o onboarding extrai dos XMLs
 
@@ -1132,9 +1142,11 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 - Código e identificadores em inglês quando genéricos; termos fiscais mantêm o nome do leiaute
   (`nDPS`, `cTribNac`, `tpRetISSQN`...). Textos da interface em português.
 - **Execução: só `iniciar.bat` ou `docker compose up -d`** (decisão de produto: um ponto de entrada por plataforma).
-  - `iniciar.bat` (Windows): exige `uv` e Node; faz `npm ci` + `npm run build` quando `frontend/dist` não existe ou
+  - `iniciar.bat` (Windows): exige `uv` e Node; faz `npm ci` + `npm run build` (em `dist-nova`, trocada pela `dist`
+    quando pronta) quando `frontend/dist` não existe ou
     algum arquivo de `frontend/src`, `public`, `index.html`, `vite.config.ts` ou `package-lock.json` é mais novo que
-    `dist/index.html` (git pull/ZIP novo); depois `uv sync --locked --no-dev` e `uv run emissor`. Arquivo com CRLF.
+    `dist/index.html` (git pull/ZIP novo); depois `uv sync --locked --no-dev` e `uv run emissor`. Falhas são tentadas
+    de novo e ficam em `data/logs/iniciar.log` (ver "Abertura sem janela"). Arquivo com CRLF.
   - Docker: build em 2 estágios (node:22-alpine → python:3.12-slim + `fonts-liberation` + `tzdata`, uv só montado no
     build); `EMISSOR_DATA_DIR=/data`, `TZ=America/Sao_Paulo`; o compose monta `./data`, usa `pull_policy: build`
     (todo `up` reconstrói com cache) e tem linhas comentadas para usar `C:/Windows/Fonts` no DANFSe. No Docker Desktop
@@ -1248,4 +1260,5 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-11-27 | Homologação no pacote de 24/11 e, num E1235 sobre o indDest, a mesma DPS reenviada no outro pacote da NT 009 (homologação e produção) | Horas depois a Produção Restrita passou a exigir o indDest: a Sefin troca de pacote sem aviso, e acertar a versão a cada troca deixa os clientes parados |
 | 2026-12-08 | Leiaute 1.02 da NT 009 só como mais um pacote a tentar depois de um E1235 (DPS e cancelamento); padrão de cada ambiente intocado; chave com letras nas posições 46-49 aceita | A produção ainda aceitava a 1.01 em 08/12 e o XSD/endpoints da 1.02 não foram publicados; a Produção Restrita recusaria a 1.01 (relatos e o PR #125 de Ícaro Gaspar) |
 | 2026-12-08 | E0120 na homologação: a mesma DPS reenviada sem a inscrição municipal, sem mudar as configurações | Pedido do Iuri: o cadastro da Produção Restrita é incompleto e a pessoa não devia ter de apagar a inscrição (que a produção pode exigir) |
+| 2026-12-09 | `iniciar.bat` sem `pause` na preparação: tenta de novo sozinho, abre com a página anterior se a nova não sair e registra tudo em `data/logs/iniciar.log`; `popd` antes de cada recomeço | Numa instalação aberta por tarefa agendada (sem janela), o build falhou depois de "Atualizar agora" e o sistema ficou fora do ar sem ninguém ver o erro |
 | 2026-10-22 | Cada PR (do próprio repositório) publica a imagem `:pr-N` e move a `:dev`, que cada release também move; a instância `teste` da hospedagem segue a `:dev` (canal dev do painel) | Pedido do Iuri: conferir mudanças de tela na instância de testes antes de publicar a release para os clientes |
