@@ -218,6 +218,9 @@ def test_main_so_atualiza_quando_pedido_ou_automatico(monkeypatch):
     assert atualizacoes.ultimo_resultado()["ok"] is True
     atualizacoes.definir_automatica(True)
     assert atualizacoes.main() == atualizacoes.CODIGO_ATUALIZADO
+    # O iniciar.bat pode rodar numa tarefa agendada, sem janela: o que o atualizador diz fica no registro.
+    registro = (config.LOG_DIR / "iniciar.log").read_text(encoding="utf-8")
+    assert "Atualizando da versão" in registro and "Pronto: versão 9.1.0 instalada." in registro
 
 
 def test_main_com_falha_abre_a_versao_de_antes(monkeypatch):
@@ -231,6 +234,8 @@ def test_main_com_falha_abre_a_versao_de_antes(monkeypatch):
     res = atualizacoes.ultimo_resultado()
     assert res["ok"] is False and res["para"] == "9.1.0" and "sem espaço" in res["mensagem"]
     assert not (config.DATA_DIR / "atualizar-agora").exists()
+    registro = (config.LOG_DIR / "iniciar.log").read_text(encoding="utf-8")
+    assert "AVISO: a atualização não foi feita. sem espaço" in registro
 
 
 def _git(pasta, *args):

@@ -97,6 +97,11 @@ atualização é um `git pull`. Também dá para atualizar à mão: baixe a vers
 `iniciar.bat` de novo; ele percebe que o código mudou e refaz o que for preciso. Para iniciar junto com o Windows, coloque um atalho do `iniciar.bat` na pasta que
 abre com <kbd>Win</kbd>+<kbd>R</kbd> → `shell:startup`.
 
+Também dá para abrir o sistema por uma tarefa agendada do Windows, sem janela. Nesse caso, o que acontece ao iniciar
+e ao atualizar fica em `data\logs\iniciar.log` (que também vai no arquivo de diagnóstico). Se a página nova não puder
+ser gerada depois de uma atualização, o `iniciar.bat` tenta de novo e, se continuar falhando, abre o sistema com a
+página anterior; ela é gerada de novo na abertura seguinte.
+
 ### Opção 2 — Docker (Windows, Linux ou macOS)
 
 Com [Docker](https://docs.docker.com/get-started/get-docker/) instalado, na pasta do projeto:

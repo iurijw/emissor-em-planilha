@@ -17,6 +17,9 @@ __pycache__/
 # Node / frontend
 node_modules/
 frontend/dist/
+# página nova gerada à parte pelo iniciar.bat (e a anterior, enquanto troca)
+frontend/dist-nova/
+frontend/dist-anterior/
 
 # Certificados e segredos nunca entram no git
 *.pfx
