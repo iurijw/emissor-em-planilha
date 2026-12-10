@@ -116,6 +116,11 @@ _DICAS_CODIGO = {
     "serviços dela no Sistema Nacional. Em Configurações → Tributações, procure o serviço pela descrição: a tela "
     "consulta a prefeitura e avisa se o código não está cadastrado. Na dúvida, confirme o código com a contabilidade "
     "ou com a prefeitura.",
+    "E0314": "A prefeitura não tem este código de tributação municipal (os 3 dígitos depois do código nacional, "
+    "como o 001 de 06.04.01.001) no Sistema Nacional, na competência da nota. Em Configurações → Tributações, confira "
+    "o código municipal com a contabilidade ou com a prefeitura (a tela consulta a prefeitura e avisa se ele não "
+    "existe); se a prefeitura não usa código municipal, deixe-o em branco. Na homologação o cadastro das prefeituras "
+    "pode ser diferente do de produção.",
     "E0120": "Apague a inscrição municipal em Configurações → Dados da empresa e emita de novo: o cadastro nacional "
     "(CNC) do município não tem a inscrição desta empresa, e assim a Sefin só aceita a nota sem ela. É comum na "
     "homologação, que tem um cadastro próprio e incompleto. Se em produção a prefeitura exigir a inscrição na nota, "
@@ -181,7 +186,10 @@ _DICAS_TEXTO = [
     (("assinatura",), "Problema na assinatura digital do XML. Envie o arquivo de diagnóstico para suporte."),
     (("série", "serie"), "Confira a série configurada (faixa 1–49999 para sistema próprio)."),
     (("data de emissão", "dhemi", "data/hora"), "Confira se o relógio do servidor está correto (data, hora e fuso)."),
-    (("competência", "dcompet"), "A data de competência é a data da emissão; confira o relógio do servidor."),
+    (
+        ("competência", "dcompet"),
+        "Confira a competência da nota (coluna Competência; em branco é o dia da emissão) e o relógio do servidor.",
+    ),
     (("tomador",), "Revise o cadastro do cliente (CNPJ/CPF, nome e endereço) em Clientes."),
     (("cep",), "Revise o CEP do endereço do cliente em Clientes."),
     (

@@ -642,6 +642,8 @@ digitado com o nacional junto (`080101003`), que o XSD recusa (`cTribMun` = 3 d�
   é "não conferido". **Formato tirado das bibliotecas de referência, sem documentação oficial nem teste no ADN real.**
   **Com `cTribMun` a consulta usa o desdobramento** (`06.04.01.604`; também histórico e regimes especiais): Barretos
   cadastrou o 06.04.01 só como `.604` e o `.000` dava 404, um falso aviso de E0312 (ADN real, 25/11/2026).
+  Desdobramento que o ADN diz não ter **não** cai no `.000`: vira aviso de E0314 (Belém, 10/12/2026: `.007` 404, `.000`
+  200 na Produção Restrita e a Sefin recusou a nota com E0314; até a 0.27.0 o `.000` passava como "encontrado").
   Município de incidência = o do prestador quando o local da prestação é o mesmo (ou vazio); serviços com ISS no
   domicílio do tomador (subitens 4.22, 4.23, 5.09, 10.04, 15.01, 15.09) e local em outro município não são conferidos.
   Cache em memória por (ambiente, município, serviço, mês): 6 h para respostas, 5 min para falhas. **Nunca bloqueia**:

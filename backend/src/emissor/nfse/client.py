@@ -214,7 +214,8 @@ class SefinClient:
 
         Com o código municipal (``cTribMun``, 3 dígitos) a primeira consulta é a do desdobramento (``06.04.01.604``): o
         município que cadastra o serviço só com o desdobramento responde 404 para ``06.04.01.000`` (Barretos, conferido
-        no ADN real em 25/11/2026).
+        no ADN real em 25/11/2026). Desdobramento que a prefeitura diz não ter é "não encontrado", sem tentar o
+        ``.000`` (a Sefin recusa com E0314).
         """
         desdobramento = (
             ((f"{formatar_c_trib_nac(c_trib_nac)}.{c_trib_mun}", competencia.isoformat()),)
@@ -237,6 +238,10 @@ class SefinClient:
                 raise self._erro_http(resp, dados, "O Ambiente Nacional recusou a consulta")
             r = _aliquota_municipal(resp.status_code, dados, competencia)
             if r.encontrado:
+                return r
+            if r.encontrado is False and desdobramento and servico == desdobramento[0][0]:
+                # O código municipal não existe na prefeitura: a Sefin recusa com E0314 mesmo que o serviço exista
+                # sem desdobramento (.000). Belém, ADN real em 10/12/2026: .007 → 404, .000 → 200, nota com E0314.
                 return r
             respostas.append(r)
         return next((r for r in respostas if r.encontrado is False), respostas[0])
