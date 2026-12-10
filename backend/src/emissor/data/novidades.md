@@ -7,6 +7,10 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.27.1 (10/12/2026)
+
+- Tributações: o sistema avisa antes de emitir quando a prefeitura não tem o código de tributação municipal informado, em vez de a nota ser recusada.
+
 ## 0.27.0 (10/12/2026)
 
 - Tabela: novas colunas "Competência" e "Informações adicionais", escondidas por padrão e ligadas no botão "Colunas". Competência em branco continua sendo o dia da emissão.
