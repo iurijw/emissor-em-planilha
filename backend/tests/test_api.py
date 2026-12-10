@@ -262,6 +262,51 @@ def test_importar_exportar_tabela(api, pfx_bytes, nfse_exemplo_bytes):
     assert r.status_code == 400 and "Formato não suportado" in r.json()["mensagem"]
 
 
+def test_competencia_e_informacoes_adicionais(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    from datetime import date
+
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    hoje = date.today()
+    anterior = date(hoje.year - 1, 12, 1) if hoje.month == 1 else date(hoje.year, hoje.month - 1, 1)
+    csv_bytes = (
+        "Nome;CNPJ;Valor;Descrição;Competência;Informações adicionais\n"
+        f"EMPRESA A;11.222.333/0001-81;100,00;mensalidade {{mes}};{anterior:%m/%Y};Contrato 12 {{competencia}}\n"
+        "EMPRESA A;11.222.333/0001-81;200,00;avulso;;\n"
+    ).encode("cp1252")
+    r = api.post("/api/tabela/importar", files={"arquivo": ("t.csv", csv_bytes)})
+    assert r.status_code == 200, r.text
+    linhas = r.json()["linhas"]
+    assert linhas[0]["competencia"] == f"{anterior:%m/%Y}" and linhas[0]["info_adicional"].startswith("Contrato 12")
+    assert linhas[1]["competencia"] == "" and linhas[1]["info_adicional"] == ""
+
+    # A exportação leva as colunas que alguma linha usa (e as pedidas).
+    r = api.get("/api/tabela/exportar", params={"formato": "csv"})
+    cabecalho = r.content.decode("utf-8-sig").splitlines()[0]
+    assert "Competência" in cabecalho and "Informações adicionais" in cabecalho
+
+    ids = [ln["id"] for ln in linhas]
+    val = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()
+    assert not val["linhas"][0]["erros"]
+    assert any("apuração de" in a for a in val["linhas"][0]["avisos"])
+
+    # Competência depois da emissão: a Sefin recusaria (E0015).
+    futura = api.put(
+        "/api/tabela",
+        json={"linhas": [linhas[0] | {"competencia": f"{date(hoje.year + 1, 1, 1):%d/%m/%Y}"}, linhas[1]]},
+    ).json()["linhas"]
+    val = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()
+    assert any("E0015" in e for e in val["linhas"][0]["erros"])
+    api.put("/api/tabela", json={"linhas": [futura[0] | {"competencia": linhas[0]["competencia"]}, futura[1]]})
+
+    lote = api.post("/api/lotes", json={"linha_ids": ids}).json()
+    api.worker.processar_lote(lote["id"])
+    assert api.get(f"/api/lotes/{lote['id']}").json()["contagem"] == {"autorizada": 2}
+    com, sem = sefin.enviadas
+    assert f"<dCompet>{anterior.isoformat()}</dCompet>".encode() in com
+    assert f"Contrato 12 {anterior:%m/%Y}".encode() in com and b"<xInfComp>" in com
+    assert f"<dCompet>{hoje.isoformat()}</dCompet>".encode() in sem and b"<xInfComp>" not in sem
+
+
 def test_importar_relatorio_da_shopee_cadastra_clientes(api, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
     from emissor.db import Cliente
     from emissor.services import clientes as clientes_service

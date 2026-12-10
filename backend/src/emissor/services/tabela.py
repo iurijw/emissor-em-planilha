@@ -17,6 +17,8 @@ from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.models import normalizar_documento
 
 COLUNAS = ["Nome do cliente", "CNPJ/CPF", "Valor", "Descrição"]
+# Colunas opcionais (escondidas por padrão na tela): chave da linha → título na planilha
+COLUNAS_OPCIONAIS = {"info_adicional": "Informações adicionais", "competencia": "Competência"}
 
 _SINONIMOS = {
     "nome": (
@@ -32,6 +34,20 @@ _SINONIMOS = {
     "documento": ("cnpj", "cpf", "cnpj/cpf", "cpf/cnpj", "documento", "cnpj cpf"),
     "valor": ("valor", "valor (r$)", "valor r$", "preco", "preço", "total", "honorarios", "honorários"),
     "descricao": ("descricao", "descrição", "servico", "serviço", "descricao do servico", "discriminacao"),
+    "info_adicional": (
+        "informacoes adicionais",
+        "informacao adicional",
+        "info adicional",
+        "infos adicionais",
+        "informacoes complementares",
+        "informacao complementar",
+        "inf. complementares",
+        "inf complementares",
+        "observacoes",
+        "observacao",
+        "obs",
+    ),
+    "competencia": ("competencia", "data de competencia", "data competencia", "mes de competencia", "compet"),
 }
 
 # Dados do cadastro do cliente que algumas planilhas trazem (o relatório NF/RPA da Shopee traz e-mail e endereço).
@@ -71,6 +87,8 @@ class LinhaImportada:
     valor: str
     descricao: str
     cadastro: dict[str, str] = field(default_factory=dict)  # e-mail e endereço vindos da planilha
+    info_adicional: str = ""
+    competencia: str = ""
     locacao: dict[str, str] | None = None  # colunas do imóvel (locação, nfse/locacao.py)
 
 
@@ -140,6 +158,11 @@ def _texto_celula(v) -> str:
     if isinstance(v, int | float | Decimal):
         return str(v)
     return str(v).strip()
+
+
+def _competencia_celula(v) -> str:
+    """Competência vinda da planilha: data do Excel vira DD/MM/AAAA; número só (dia) ou texto ficam como estão."""
+    return _sem_apostrofo(_texto_celula(v))[:40]
 
 
 def _coluna_comissao(cab: list) -> int | None:
@@ -355,6 +378,8 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
                 descricao=descricao or (DESCRICAO_SHOPEE if shopee else ""),
                 cadastro=cadastro,
                 locacao=loc_imovel.limpar(locacao),
+                info_adicional=_sem_apostrofo(_texto_celula(cel(row, "info_adicional")))[:4000],
+                competencia=_competencia_celula(cel(row, "competencia")),
             )
         )
     if mapa_loc:
@@ -444,11 +469,20 @@ def _locacao_valores(ln: dict) -> list:
     return [loc.get(c, "") for c in COLUNAS_LOCACAO]
 
 
-def exportar_xlsx(linhas: list[dict], locacao: bool = False) -> bytes:
+def _cabecalho(locacao: bool, opcionais: list[str]) -> list[str]:
+    return (
+        COLUNAS
+        + [COLUNAS_OPCIONAIS[c] for c in opcionais]
+        + ([loc_imovel.CAMPOS[c] for c in COLUNAS_LOCACAO] if locacao else [])
+    )
+
+
+def exportar_xlsx(linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None) -> bytes:
+    opcionais = opcionais or []
     wb = Workbook()
     ws = wb.active
     ws.title = "Notas"
-    ws.append(COLUNAS + ([loc_imovel.CAMPOS[c] for c in COLUNAS_LOCACAO] if locacao else []))
+    ws.append(_cabecalho(locacao, opcionais))
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="0098D7")
@@ -456,12 +490,14 @@ def exportar_xlsx(linhas: list[dict], locacao: bool = False) -> bytes:
     for ln in linhas:
         valor = Decimal(ln["valor"]) if ln.get("valor") else None
         extras = _locacao_valores(ln) if locacao else []
-        ws.append([ln.get("nome", ""), ln.get("documento", ""), valor, ln.get("descricao", ""), *extras])
+        opc = [ln.get(c) or "" for c in opcionais]
+        ws.append([ln.get("nome", ""), ln.get("documento", ""), valor, ln.get("descricao", ""), *opc, *extras])
         sem_formulas(ws, ws.max_row)
     for row in ws.iter_rows(min_row=2, min_col=2, max_col=3):
         row[0].number_format = "@"
         row[1].number_format = '"R$" #,##0.00'
-    for i, larg in enumerate((45, 20, 14, 50, *([16] * len(COLUNAS_LOCACAO) if locacao else ())), start=1):
+    largs = (45, 20, 14, 50, *(40 if c == "info_adicional" else 14 for c in opcionais))
+    for i, larg in enumerate((*largs, *([16] * len(COLUNAS_LOCACAO) if locacao else ())), start=1):
         ws.column_dimensions[get_column_letter(i)].width = larg
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
@@ -469,14 +505,22 @@ def exportar_xlsx(linhas: list[dict], locacao: bool = False) -> bytes:
     return buf.getvalue()
 
 
-def exportar_csv(linhas: list[dict], locacao: bool = False) -> bytes:
+def exportar_csv(linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None) -> bytes:
+    opcionais = opcionais or []
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(COLUNAS + ([loc_imovel.CAMPOS[c] for c in COLUNAS_LOCACAO] if locacao else []))
+    w.writerow(_cabecalho(locacao, opcionais))
     for ln in linhas:
         valor = (ln.get("valor") or "").replace(".", ",")
         extras = [_texto_csv(v) for v in _locacao_valores(ln)] if locacao else []
         w.writerow(
-            [_texto_csv(ln.get("nome")), ln.get("documento", ""), valor, _texto_csv(ln.get("descricao")), *extras]
+            [
+                _texto_csv(ln.get("nome")),
+                ln.get("documento", ""),
+                valor,
+                _texto_csv(ln.get("descricao")),
+                *(_texto_csv(ln.get(c)) for c in opcionais),
+                *extras,
+            ]
         )
     return buf.getvalue().encode("utf-8-sig")

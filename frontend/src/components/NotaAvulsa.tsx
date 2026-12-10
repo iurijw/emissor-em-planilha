@@ -54,6 +54,7 @@ function dadosNotaDaCopia(n: Record<string, unknown>): DadosNota {
     x_ped: texto(n.x_ped),
     itens_pedido: Array.isArray(n.itens_pedido) ? n.itens_pedido.join(", ") : "",
     x_inf_comp: texto(n.x_inf_comp),
+    d_compet: "", // a cópia sai com a competência de hoje
     ajuste_bc: valorTela(emReais ? n.ajuste_bc_v : n.ajuste_bc_p),
     ajuste_em_reais: emReais,
   };

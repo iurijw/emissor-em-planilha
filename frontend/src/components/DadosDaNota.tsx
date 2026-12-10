@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { moeda, parseValor } from "../format";
+import { lerCompetencia, moeda, parseValor } from "../format";
 
 /** O que vale só para esta nota: descontos, pedido e informações complementares (nota avulsa). */
 export interface DadosNota {
@@ -8,6 +8,8 @@ export interface DadosNota {
   x_ped: string;
   itens_pedido: string;
   x_inf_comp: string;
+  /** Competência digitada (DD/MM/AAAA, MM/AAAA ou o dia); vazia = dia da emissão. */
+  d_compet: string;
   /** Dedução/redução da base do ISSQN, em % ou em R$ (``ajuste_em_reais``). */
   ajuste_bc: string;
   ajuste_em_reais: boolean;
@@ -19,6 +21,7 @@ export const dadosNotaVazios: DadosNota = {
   x_ped: "",
   itens_pedido: "",
   x_inf_comp: "",
+  d_compet: "",
   ajuste_bc: "",
   ajuste_em_reais: false,
 };
@@ -52,6 +55,7 @@ export function corpoDadosNota(d: DadosNota) {
     x_ped: d.x_ped.trim() || null,
     itens_pedido: itensDoPedido(d.itens_pedido),
     x_inf_comp: d.x_inf_comp.trim() || null,
+    d_compet: d.d_compet.trim() || null,
     ajuste_bc_p: !d.ajuste_em_reais ? d.ajuste_bc.trim() || null : null,
     ajuste_bc_v: d.ajuste_em_reais ? parseValor(d.ajuste_bc) ?? (d.ajuste_bc.trim() || null) : null,
   };
@@ -71,13 +75,16 @@ export function DadosDaNota({ valor, onChange }: { valor: DadosNota; onChange: (
     itens.length > 0 && `${itens.length} ${itens.length === 1 ? "item" : "itens"} do pedido`,
     valor.ajuste_bc.trim() && "dedução da base",
     valor.x_inf_comp.trim() && "informações complementares",
+    valor.d_compet.trim() && `competência ${valor.d_compet.trim()}`,
   ].filter(Boolean) as string[];
   const resumo = partes.length ? partes.join(", ") : "Nenhum";
   const tamanho = valor.x_inf_comp.length;
+  const compet = lerCompetencia(valor.d_compet);
+  const competenciaInvalida = compet === undefined || (compet !== null && compet > new Date());
   return (
     <div className={`endereco-tomador ${aberto ? "endereco-tomador--aberto" : ""}`}>
       <button type="button" className="endereco-tomador__cabeca" aria-expanded={aberto} aria-controls={id} onClick={() => setAberto((a) => !a)}>
-        <span className="endereco-tomador__titulo">Descontos e informações complementares</span>
+        <span className="endereco-tomador__titulo">Competência, descontos e informações complementares</span>
         <span className="endereco-tomador__resumo" title={resumo}>
           {resumo.charAt(0).toUpperCase() + resumo.slice(1)}
         </span>
@@ -87,6 +94,15 @@ export function DadosDaNota({ valor, onChange }: { valor: DadosNota; onChange: (
       </button>
       <div className="endereco-tomador__corpo" id={id} hidden={!aberto}>
         <div className="grade-form">
+          <label className={`campo ${competenciaInvalida ? "campo--erro" : ""}`}>
+            <span>Competência</span>
+            <input className="num" placeholder="hoje" value={valor.d_compet} onChange={(e) => set("d_compet", e.target.value)} />
+            <small className={competenciaInvalida ? "campo__erro" : undefined}>
+              {competenciaInvalida
+                ? "Use DD/MM/AAAA, MM/AAAA ou o dia, até hoje."
+                : "Em branco, a competência é o dia da emissão. Aceita 15/11/2026, 11/2026 (dia 1) ou só o dia."}
+            </small>
+          </label>
           <label className="campo">
             <span>Desconto incondicionado</span>
             <input className="num" inputMode="decimal" placeholder="0,00" value={valor.v_desc_incond} onChange={(e) => set("v_desc_incond", e.target.value)} />

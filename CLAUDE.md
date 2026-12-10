@@ -88,7 +88,8 @@ recorrentes (escritórios de contabilidade, consultorias, prestadores com cartei
      copiar/colar do Excel, alça de preenchimento, digitar e aplicar a todas selecionadas).
    - Importar e exportar a tabela.
    - A tabela **persiste** entre emissões (não precisa reimportar).
-3. Data de competência = data da emissão; `dhEmi` = data/hora da emissão.
+3. Data de competência = data da emissão, salvo quando a linha ou a nota avulsa informa outra (desde 2026-12-10, ver
+   "Colunas opcionais"); `dhEmi` = data/hora da emissão.
 4. Certificado salvo no servidor.
 5. Aba de **emissões**: consultar, baixar XML e PDF, individual e em massa.
 6. Frontend limpo; quando algo der errado, o usuário deve saber **exatamente** o quê
@@ -310,7 +311,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `POST /api/certificado` | upload PFX + senha (multipart) |
 | `GET /api/onboarding/padroes`, `POST /api/onboarding/xmls`, `POST /api/onboarding/concluir` | onboarding |
 | `GET/PUT /api/config`, `GET /api/config/opcoes`, `POST /api/config/testar-conexao` | configurações |
-| `GET/PUT /api/tabela`, `POST /api/tabela/importar?modo=`, `GET /api/tabela/exportar?formato=`, `POST /api/tabela/validar` | tabela |
+| `GET/PUT /api/tabela`, `POST /api/tabela/importar?modo=`, `GET /api/tabela/exportar?formato=&colunas=`, `POST /api/tabela/validar` | tabela |
 | `GET /api/clientes?q=&pagina=&por_pagina=` (sem `pagina`, a lista inteira; com ela, `{itens, total, pagina, por_pagina}`, 50 por página na tela), `GET/PUT/DELETE /api/clientes/{doc}`, `POST /api/clientes/{doc}/consultar`, `POST /api/clientes/consultar-pendentes`, `POST /api/clientes/importar-xmls` | clientes |
 | `GET /api/municipios?q=` | busca IBGE |
 | `GET /api/cep/{cep}` | rua, bairro e município pelo CEP (BrasilAPI, ViaCEP de reserva) |
@@ -584,6 +585,25 @@ mudam no Anexo VI v1.04.01 da NT 009). Estudo: `/mnt/project-files/estudos/aliqu
   `codes.CST_PIS_COFINS`. Até 2026-10-12 faltavam 53–56, 60–67, 70–75, 98 e 99 (lista digitada à mão na F1).
   `test_listas_de_codigos_iguais_ao_xsd` compara cada lista de `codes.py` com o tipo enumerado do XSD (lista nova →
   acrescentar lá; `C_IND_OP` é um recorte proposital do Anexo C).
+
+### Colunas opcionais: competência e informações adicionais (2026-12-10)
+
+Pedido do Iuri (plano https://claude.ai/artifact/M1gKgiAdc2LAmT4X7a7hpp; um cliente precisava, inclusive na importação).
+- `linha_tabela.competencia` (texto como digitado) e `linha_tabela.info_adicional`; o lote copia para
+  `emissao.nota_json` (`dados_opcionais` em `services/emissao.py`: `d_compet` ISO e `x_inf_comp`, quebras de linha
+  viram " - "). A DPS leva `dCompet` = a data informada (vazio = dia do `dhEmi`, como sempre) e `serv/infoCompl/xInfComp`.
+  Os dois campos existem em todos os leiautes (v1_01, os dois pacotes da NT 009 e v1_02).
+- `services/competencia.py`: aceita DD/MM/AAAA, DD/MM/AA, AAAA-MM-DD, MM/AAAA e "nov/2026" (dia 1) e só o dia (mês da
+  emissão). Depois da emissão é **erro** (E0015 da Sefin); outro mês é só aviso. As variáveis da descrição e das
+  informações adicionais seguem a competência (`{data}` continua o dia da emissão). `lerCompetencia` em `format.ts`
+  repete a regra na tela. Nota avulsa: `d_compet` em `AvulsaEntrada`/`DadosNota` (campo "Competência", vazio = hoje).
+- Tela: colunas escondidas por padrão, ligadas no botão "Colunas" da barra (`BotaoColunas` em `Emitir.tsx`), por
+  usuário em `preferencias.colunas_opcionais_tabela`; sem preferência, aparecem se alguma linha da aba as usa. Ficam
+  depois da Descrição e fora da ordem arrastável. Competência vazia mostra "hoje" em cinza; inválida ou futura, vermelho.
+- Planilha: a importação reconhece "Competência", "Data de competência", "Informações adicionais/complementares",
+  "Observações" (`_SINONIMOS`; data do Excel vira DD/MM/AAAA) e liga as colunas na tela; a exportação inclui as
+  colunas usadas por alguma linha ou pedidas em `colunas=`.
+- Fora por ora: o aviso de "mesma nota no mês" e a consulta à prefeitura continuam pelo mês da emissão.
 
 ### Variáveis na descrição e planilha das notas (2026-10-23)
 
@@ -1261,4 +1281,5 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-12-08 | Leiaute 1.02 da NT 009 só como mais um pacote a tentar depois de um E1235 (DPS e cancelamento); padrão de cada ambiente intocado; chave com letras nas posições 46-49 aceita | A produção ainda aceitava a 1.01 em 08/12 e o XSD/endpoints da 1.02 não foram publicados; a Produção Restrita recusaria a 1.01 (relatos e o PR #125 de Ícaro Gaspar) |
 | 2026-12-08 | E0120 na homologação: a mesma DPS reenviada sem a inscrição municipal, sem mudar as configurações | Pedido do Iuri: o cadastro da Produção Restrita é incompleto e a pessoa não devia ter de apagar a inscrição (que a produção pode exigir) |
 | 2026-12-09 | `iniciar.bat` sem `pause` na preparação: tenta de novo sozinho, abre com a página anterior se a nova não sair e registra tudo em `data/logs/iniciar.log`; `popd` antes de cada recomeço | Numa instalação aberta por tarefa agendada (sem janela), o build falhou depois de "Atualizar agora" e o sistema ficou fora do ar sem ninguém ver o erro |
+| 2026-12-10 | Competência e informações adicionais como colunas opcionais da tabela (escondidas por padrão, ligadas pelo usuário ou pela importação) e competência na nota avulsa; competência futura bloqueia, outro mês só avisa; variáveis seguem a competência | Pedido do Iuri: um cliente precisa emitir com outra competência e informações complementares por nota, vindas da planilha |
 | 2026-10-22 | Cada PR (do próprio repositório) publica a imagem `:pr-N` e move a `:dev`, que cada release também move; a instância `teste` da hospedagem segue a `:dev` (canal dev do painel) | Pedido do Iuri: conferir mudanças de tela na instância de testes antes de publicar a release para os clientes |

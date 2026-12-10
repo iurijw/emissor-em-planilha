@@ -103,6 +103,10 @@ export interface Linha {
   descricao: string;
   /** Dados do imóvel (locação, 99.03): chaves das colunas da planilha (cep, logradouro, iptu...). */
   locacao?: Record<string, string> | null;
+  /** Coluna opcional: informações complementares da nota. */
+  info_adicional?: string;
+  /** Coluna opcional: competência como digitada ("15/11/2026", "11/2026", "15"); vazia = dia da emissão. */
+  competencia?: string;
   ultima_emissao?: Emissao | null;
 }
 
@@ -222,6 +226,8 @@ export interface Preferencias {
   colunas_tabela?: ColunaTabela[];
   /** Largura (px) de cada coluna da tabela que o usuário arrastou; `null` volta às de fábrica. */
   larguras_colunas_tabela?: Record<string, number> | null;
+  /** Colunas opcionais da tabela marcadas (true) ou desmarcadas (false); sem a chave, aparece só se alguma linha usa. */
+  colunas_opcionais_tabela?: Partial<Record<"info_adicional" | "competencia", boolean>>;
 }
 
 export interface Usuario {

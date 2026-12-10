@@ -23,7 +23,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from lxml import etree
@@ -61,7 +61,7 @@ from emissor.nfse.models import (
 )
 from emissor.nfse.tributos import calcular as calcular_tributos
 from emissor.nfse.xml_reader import NFSeDoc
-from emissor.services import arquivos, variaveis, webhooks
+from emissor.services import arquivos, competencia, variaveis, webhooks
 from emissor.services import certificado as cert_service
 from emissor.services import tributacao as trib_service
 from emissor.services.clientes import para_tomador
@@ -190,7 +190,15 @@ def validar_linhas(
         valor = _valor(ln.valor)
         if valor is None:
             v.erros.append(f"Valor inválido ou zerado: {ln.valor!r}.")
-        descricao = variaveis.substituir(ln.descricao or "", hoje)
+        compet, erros_c, avisos_c = competencia.erros_e_avisos(getattr(ln, "competencia", None) or nota.d_compet, hoje)
+        v.erros.extend(erros_c)
+        v.avisos.extend(avisos_c)
+        info = getattr(ln, "info_adicional", None) or ""  # da tabela; a da nota avulsa é conferida mais abaixo
+        for nome in variaveis.desconhecidas(info):
+            v.erros.append(f"As informações adicionais têm {nome}, que não é uma variável conhecida.")
+        if len(variaveis.substituir(info, compet or hoje, hoje)) > 2000:
+            v.erros.append(f"Informações adicionais com {len(info)} caracteres (máximo 2000).")
+        descricao = variaveis.substituir(ln.descricao or "", compet or hoje, hoje)
         if not descricao.strip():
             v.erros.append("Descrição do serviço não informada.")
         elif len(descricao) > 2000:
@@ -486,6 +494,23 @@ def verificar_prontidao(s: Session) -> list[str]:
     return problemas
 
 
+def _data_competencia(iso: str | None) -> date | None:
+    try:
+        return date.fromisoformat(iso) if iso else None
+    except ValueError:
+        return None
+
+
+def dados_opcionais(ln: LinhaTabela) -> dict[str, str | None]:
+    """Colunas opcionais da linha que vão com a nota: competência (já como data) e informações adicionais."""
+    try:
+        compet = competencia.interpretar(ln.competencia, agora().date())
+    except ValueError:
+        compet = None  # a validação já recusou
+    info = " - ".join(p.strip() for p in (ln.info_adicional or "").splitlines() if p.strip())
+    return {"d_compet": compet.isoformat() if compet else None, "x_inf_comp": info or None}
+
+
 def criar_lote(linha_ids: list[int]) -> Lote:
     if not linha_ids:
         raise LoteError("Selecione ao menos uma linha para emitir.")
@@ -511,7 +536,7 @@ def criar_lote(linha_ids: list[int]) -> Lote:
             # Os dados do imóvel vão com a nota (cópia, como a tributação): só nas abas de locação.
             cfg_ln = aplicar_tributacao(cfg.config_fiscal(), dados_trib)
             locacao = ln.locacao() if codes.eh_locacao(cfg_ln.c_trib_nac) else None
-            extras.append({"nota": DadosNota(locacao=locacao)})
+            extras.append({"nota": DadosNota(locacao=locacao, **dados_opcionais(ln))})
         lote = _gravar_lote(s, cfg.ambiente, itens, extras=extras)
     worker().enfileirar(lote.id)
     return lote
@@ -904,6 +929,9 @@ class EmissionWorker:
             cli = obter_cliente(s, e.tomador_documento)
         dh = agora_emissao()
         nota = DadosNota.de_dict(e.nota())
+        compet = _data_competencia(nota.d_compet) or dh.date()
+        if nota.x_inf_comp:
+            nota.x_inf_comp = variaveis.substituir(nota.x_inf_comp, compet, dh.date())
         inp = DpsInput(
             ambiente=amb,
             serie=str(serie),
@@ -914,7 +942,7 @@ class EmissionWorker:
             tomador=nota.tomador()
             or (para_tomador(cli, e.tomador_documento, e.tomador_nome) if e.tomador_documento else None),
             valor=Decimal(e.valor),
-            descricao=variaveis.substituir(e.descricao, dh.date()),
+            descricao=variaveis.substituir(e.descricao, compet, dh.date()),
             nota=nota,
         )
         try:

@@ -194,6 +194,10 @@ class LinhaTabela(SQLModel, table=True):
     descricao: str = ""
     # Locação de imóvel (99.03): imóvel, copropriedade, vencimento e parcelas fora da base (nfse/locacao.py)
     locacao_json: str | None = None
+    # Colunas opcionais (escondidas por padrão na tela): informações complementares da nota (xInfComp) e competência
+    # como digitada ("15/11/2026", "11/2026", "15"; vazia = dia da emissão)
+    info_adicional: str | None = None
+    competencia: str | None = None
     ultima_emissao_id: int | None = Field(default=None, index=True)
     atualizado_em: NaiveDatetime = Field(default_factory=agora)
 

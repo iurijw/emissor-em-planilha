@@ -63,15 +63,17 @@ def desconhecidas(texto: str) -> list[str]:
     return list(dict.fromkeys(m.group(0) for m in _PADRAO.finditer(texto or "") if _chave(m.group(1)) not in VARIAVEIS))
 
 
-def substituir(texto: str, quando: date) -> str:
-    """Troca as variáveis conhecidas pelo valor na data ``quando``; as desconhecidas ficam como estão."""
+def substituir(texto: str, quando: date, emissao: date | None = None) -> str:
+    """Troca as variáveis conhecidas pelo valor na data ``quando`` (a competência); as desconhecidas ficam como estão.
+
+    ``{data}`` é sempre o dia da emissão (``emissao``; sem ela, ``quando``)."""
 
     def troca(m: re.Match) -> str:
         nome = m.group(1)
         item = VARIAVEIS.get(_chave(nome))
         if item is None:
             return m.group(0)
-        valor = item[1](quando)
+        valor = item[1](emissao if emissao is not None and _chave(nome) == "data" else quando)
         letras = [c for c in nome if c.isalpha()]
         if letras and all(c.isupper() for c in letras):
             return valor.upper()
