@@ -140,6 +140,16 @@ def test_aliquota_municipal_pelo_desdobramento(certificado):
     assert urls == ["https://adn.producaorestrita.nfse.gov.br/parametrizacao/3505500/06.04.01.604/2026-10-27/aliquota"]
 
 
+def test_aliquota_municipal_desdobramento_inexistente_nao_cai_no_000(certificado):
+    """Belém (ADN real, 10/12/2026): 06.04.01.007 → 404 e 06.04.01.000 → 200, e a Sefin recusou com E0314."""
+    urls: list[str] = []
+    resposta = httpx.Response(404, json={"aliquotas": None, "mensagem": "Alíquotas não encontradas."})
+    with _client(certificado, [resposta], urls) as c:
+        r = c.aliquota_municipal("1501402", "060401", COMPETENCIA, "007")
+    assert r.encontrado is False
+    assert urls == ["https://adn.producaorestrita.nfse.gov.br/parametrizacao/1501402/06.04.01.007/2026-10-27/aliquota"]
+
+
 @pytest.mark.parametrize(
     "resposta",
     [

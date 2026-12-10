@@ -158,12 +158,14 @@ def conferir(
     elif r.encontrado is False:
         res = Conferencia(
             NAO_ENCONTRADO,
-            f"{onde} não tem o serviço {servico} cadastrado {sistema} para {mes}: a Sefin deve recusar a nota com "
-            "E0312. Confirme o código com a contabilidade ou com a prefeitura."
-            + (
-                ""
+            (
+                f"{onde} não tem o código municipal {c_trib_mun} do serviço {codes.formatar_c_trib_nac(c_trib_nac)} "
+                f"cadastrado {sistema} para {mes}: a Sefin deve recusar a nota com E0314. Confira o código municipal "
+                "com a contabilidade ou com a prefeitura (ou deixe-o em branco, se a prefeitura não usa)."
                 if c_trib_mun
-                else " Se a prefeitura usa código municipal para este serviço, informe-o na tributação."
+                else f"{onde} não tem o serviço {servico} cadastrado {sistema} para {mes}: a Sefin deve recusar a "
+                "nota com E0312. Confirme o código com a contabilidade ou com a prefeitura. Se a prefeitura usa código "
+                "municipal para este serviço, informe-o na tributação."
             ),
             c_trib_nac,
             mun,
