@@ -8,6 +8,7 @@ from typing import Any
 
 from emissor.db import Cliente, Emissao, EventoNFSe, LinhaTabela, Lote
 from emissor.nfse import codes
+from emissor.nfse.errors import com_textos_curtos
 from emissor.nfse.models import ConfigFiscal
 
 
@@ -27,7 +28,7 @@ CAMPOS_FISCAIS = [f.name for f in fields(ConfigFiscal)]
 
 
 def emissao_resumo(e: Emissao) -> dict[str, Any]:
-    erro = e.erro()
+    erro = com_textos_curtos(e.erro())
     return {
         "id": e.id,
         "empresa_id": e.empresa_id,

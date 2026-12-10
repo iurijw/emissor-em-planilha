@@ -162,7 +162,7 @@ def test_fluxo_completo(api, sefin, pfx_bytes, nfse_exemplo_bytes):
 
     # Segunda emissão para o mesmo cliente/valor no mês gera aviso de duplicidade
     val = api.post("/api/tabela/validar", json={"linha_ids": [ids[0]]}).json()
-    assert any("Já existe NFS-e" in a for a in val["linhas"][0]["avisos"])
+    assert any("Já tem a nota nº" in a for a in val["linhas"][0]["avisos"])
 
 
 def test_linhas_invalidas_bloqueiam_lote(api, pfx_bytes, nfse_exemplo_bytes):

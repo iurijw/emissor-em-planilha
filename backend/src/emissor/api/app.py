@@ -36,7 +36,7 @@ from emissor.api.deps import exigir_login, ip_cliente
 from emissor.db import EmpresaInexistente, engine
 from emissor.logging_setup import bind_context, setup_logging
 from emissor.nfse.certificate import CertificadoError
-from emissor.nfse.errors import SefinError, TipoErro
+from emissor.nfse.errors import SefinError, TipoErro, com_textos_curtos
 from emissor.services import conectores, webhooks
 from emissor.services.emissao import LoteError, ReferenciaEmUso, worker
 from emissor.services.tabela import ImportacaoError
@@ -216,7 +216,9 @@ def create_app(iniciar_worker: bool = True) -> FastAPI:
         # Rejeição: o pedido tem problema (400). Demais: falha ao falar com a Sefin/ADN (502).
         st = 400 if exc.tipo in (TipoErro.REJEICAO, TipoErro.VALIDACAO_LOCAL) else 502
         detalhes = [m.texto() + (f" — {m.dica}" if m.dica else "") for m in exc.mensagens]
-        return JSONResponse({"mensagem": exc.resumo, "detalhes": detalhes, "sefin": exc.as_dict()}, status_code=st)
+        return JSONResponse(
+            {"mensagem": exc.resumo, "detalhes": detalhes, "sefin": com_textos_curtos(exc.as_dict())}, status_code=st
+        )
 
     @app.exception_handler(CertificadoError)
     async def _cert(_req: Request, exc: CertificadoError):

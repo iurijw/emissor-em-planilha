@@ -122,24 +122,107 @@ export function ErroCaixa({ erro, titulo }: { erro: unknown; titulo?: string }) 
   );
 }
 
-/** Mensagens da Sefin com código, complemento e dica de correção. */
-export function MensagensSefin({ erro }: { erro: ErroEmissao }) {
+/** Onde se corrige cada recusa conhecida (link ao lado da ação). */
+const LINK_CODIGO: Record<string, [string, string]> = {
+  E0312: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0314: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0621: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0712: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0713: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0724: ["Abrir tributações", "#/configuracoes?secao=tributacoes"],
+  E0084: ["Abrir dados da empresa", "#/configuracoes?secao=empresa"],
+  E0116: ["Abrir dados da empresa", "#/configuracoes?secao=empresa"],
+  E0120: ["Abrir dados da empresa", "#/configuracoes?secao=empresa"],
+  E0010: ["Abrir numeração", "#/configuracoes?secao=numeracao"],
+  E0014: ["Abrir numeração", "#/configuracoes?secao=numeracao"],
+  E0237: ["Abrir clientes", "#/clientes"],
+  E0240: ["Abrir clientes", "#/clientes"],
+  E1235: ["Baixar diagnóstico", "#/configuracoes?secao=diagnostico"],
+};
+
+/**
+ * Mensagens da Sefin, curtas: o que houve e o que fazer numa frase cada; a mensagem original, a explicação longa e o
+ * aviso da homologação ficam em "Mais detalhes". ``semHomolog``: quem mostra o aviso da homologação uma vez só (lote).
+ */
+export function MensagensSefin({ erro, semHomolog }: { erro: ErroEmissao; semHomolog?: boolean }) {
+  const homolog = !!erro.aviso && !semHomolog;
+  const msgs = erro.mensagens.length ? erro.mensagens : [{ codigo: null, descricao: erro.resumo, complemento: null, dica: null }];
   return (
-    <div>
-      <strong>{erro.resumo}</strong>
-      {erro.http_status && !erro.resumo.includes("HTTP") ? <span className="num"> (HTTP {erro.http_status})</span> : null}
-      <div style={{ marginTop: erro.mensagens.length ? 10 : 0 }}>
-        {erro.mensagens.map((m: MensagemSefin, i) => (
-          <div key={i} className="mensagem-sefin">
-            {m.codigo && <code>{m.codigo}</code>} {m.descricao}
-            {m.complemento && <div>{m.complemento}</div>}
-            {m.dica && <span className="dica">{m.dica}</span>}
+    <div className={`sefin-msgs sefin-msgs--${erro.tipo}`}>
+      {erro.mensagens.length > 0 && !["rejeicao", "validacao_local"].includes(erro.tipo) && <p className="sefin-msgs__resumo">{erro.resumo}</p>}
+      {msgs.map((m: MensagemSefin, i) => {
+        const link = m.codigo ? LINK_CODIGO[m.codigo.toUpperCase()] : undefined;
+        const titulo = m.titulo || m.descricao;
+        const acao = m.acao || m.dica;
+        const detalhes = [m.titulo ? `Sefin: “${m.descricao}${m.complemento ? ` (${m.complemento})` : ""}”` : m.complemento, m.acao ? m.dica : null].filter(
+          Boolean,
+        ) as string[];
+        const ultima = i === msgs.length - 1;
+        return (
+          <div key={i} className="sefin-msg">
+            <p className="sefin-msg__titulo">
+              {m.codigo && <code>{m.codigo}</code>} {titulo}
+            </p>
+            {acao && (
+              <p className="sefin-msg__acao">
+                {acao}
+                {link && (
+                  <>
+                    {" "}
+                    <a href={link[1]}>{link[0]}</a>
+                  </>
+                )}
+              </p>
+            )}
+            {(detalhes.length > 0 || (homolog && ultima)) && (
+              <details className="sefin-msg__mais">
+                <summary>Mais detalhes</summary>
+                {detalhes.map((d) => (
+                  <p key={d}>{d}</p>
+                ))}
+                {homolog && ultima && <p>{erro.aviso}</p>}
+              </details>
+            )}
           </div>
-        ))}
-      </div>
-      {erro.aviso && <p className="aviso-homologacao">{erro.aviso}</p>}
+        );
+      })}
+      {homolog && <p className="sefin-msgs__homolog">Recusa da homologação: pode não acontecer em produção.</p>}
     </div>
   );
+}
+
+/** Ícones dos avisos: ✕ erro, △ aviso, i informação (a cor sozinha não carrega o sentido). */
+export function IconeErro() {
+  return (
+    <svg className="ico-aviso ico-aviso--erro" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="8.6" />
+      <path d="M7 7l6 6M13 7l-6 6" />
+    </svg>
+  );
+}
+export function IconeAviso() {
+  return (
+    <svg className="ico-aviso ico-aviso--aviso" viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M10 2.4 18.4 17.2H1.6Z" />
+      <path d="M10 8v4.2M10 14.5v.2" />
+    </svg>
+  );
+}
+export function IconeInfo() {
+  return (
+    <svg className="ico-aviso ico-aviso--info" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="8.6" />
+      <path d="M10 9v5M10 6.2v.2" />
+    </svg>
+  );
+}
+
+/** Texto longo em duas partes: a primeira frase em destaque e o resto em cinza. */
+export function partirTexto(texto: string): { titulo: string; detalhe?: string } {
+  if (texto.length <= 90) return { titulo: texto };
+  const m = texto.match(/^(.{20,110}?)(?::\s|\.\s)(.+)$/s);
+  if (!m) return { titulo: texto };
+  return { titulo: m[1] + (texto[m[1].length] === "." ? "." : ""), detalhe: m[2].charAt(0).toUpperCase() + m[2].slice(1) };
 }
 
 // ---------------- Chips ----------------

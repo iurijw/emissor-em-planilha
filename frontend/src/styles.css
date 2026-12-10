@@ -331,9 +331,10 @@ a { color: var(--azul-texto); }
 .chip--prod::before, .chip--homolog::before { display: none; }
 
 /* ---------- Mensagens ---------- */
+/* Caixas de aviso/erro: fundo suave e só a borda da esquerda; letra de leitura (15 px). */
 .aviso, .erro-caixa, .info-caixa {
-  border-radius: var(--raio); padding: 12px 14px; font-size: 0.8438rem;
-  border: 1px solid; display: flex; gap: 10px; align-items: flex-start;
+  border-radius: var(--raio); padding: 12px 14px; font-size: 0.9375rem; line-height: 1.45;
+  border: 0; border-inline-start: 3px solid; display: flex; gap: 10px; align-items: flex-start;
 }
 .aviso { background: var(--aviso-fundo); border-color: var(--aviso-borda); color: var(--aviso-tinta); }
 .erro-caixa { background: var(--erro-fundo); border-color: var(--erro-borda); color: var(--erro-tinta); }
@@ -345,13 +346,59 @@ a { color: var(--azul-texto); }
 .info-caixa__dispensar:hover { opacity: 1; }
 .erro-caixa strong, .aviso strong { display: block; }
 .erro-caixa ul, .aviso ul { margin: 6px 0 0; padding-left: 18px; }
-.erro-caixa .rid { display: block; margin-top: 6px; font-size: 0.7188rem; opacity: 0.75; }
-.mensagem-sefin { padding: 10px 0; border-top: 1px solid var(--linha); }
-.mensagem-sefin:first-child { border-top: 0; padding-top: 0; }
-.mensagem-sefin code { font-family: var(--f-num); font-size: 0.75rem; font-weight: 600; background: var(--veu); padding: 1px 5px; border-radius: 3px; }
-.mensagem-sefin .dica { display: block; margin-top: 4px; color: var(--tinta); }
-.mensagem-sefin .dica::before { content: "Como resolver: "; font-weight: 650; }
-.aviso-homologacao { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--azul); background: var(--veu); color: var(--tinta); font-size: 0.8125rem; }
+.erro-caixa .rid { display: block; margin-top: 8px; font-size: 0.75rem; opacity: 0.75; }
+/* Recusa da Sefin solta na gaveta da nota (sem caixa em volta): a mensagem curta já basta. */
+:is(.erro-caixa, .aviso):has(> .sefin-msgs) { background: none; border: 0; padding: 0; color: var(--tinta); }
+
+/* Mensagens da Sefin: o que houve, o que fazer e o resto em "Mais detalhes". */
+.sefin-msgs { display: flex; flex-direction: column; gap: 10px; font-size: 0.9375rem; line-height: 1.45; color: var(--tinta); }
+.sefin-msgs p { margin: 0; }
+.sefin-msgs__resumo { font-weight: 650; }
+.sefin-msg { display: flex; flex-direction: column; gap: 3px; }
+.sefin-msg__titulo { font-weight: 600; color: var(--erro); text-wrap: pretty; }
+.sefin-msgs--alerta .sefin-msg__titulo { color: var(--aviso); }
+.sefin-msg code { font-family: var(--f-num); font-size: 0.8rem; font-weight: 600; color: inherit; background: var(--erro-fundo); padding: 1px 6px; border-radius: 4px; margin-inline-end: 2px; }
+.sefin-msgs--alerta .sefin-msg code { background: var(--aviso-fundo); }
+.sefin-msg__acao { text-wrap: pretty; }
+.sefin-msg__acao a { font-weight: 600; white-space: nowrap; }
+.sefin-msg__mais > summary { cursor: pointer; inline-size: fit-content; color: var(--grafite); font-size: 0.875rem; }
+.sefin-msg__mais > summary:hover { color: var(--tinta); }
+.sefin-msg__mais > p { margin: 6px 0 0; color: var(--grafite); font-size: 0.875rem; text-wrap: pretty; }
+.sefin-msgs__homolog { color: var(--grafite); font-size: 0.875rem; }
+:is(.erro-caixa, .aviso) .sefin-msgs { color: inherit; }
+
+/* Avisos da conferência e do resultado do lote: ícone + texto, sem caixa; o mesmo aviso de várias linhas aparece uma vez. */
+.ico-aviso { inline-size: 1.15rem; block-size: 1.15rem; flex: none; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ico-aviso--erro { stroke: var(--erro); }
+.ico-aviso--erro circle { fill: var(--erro-fundo); }
+.ico-aviso--aviso { stroke: var(--aviso); }
+.ico-aviso--aviso path:first-child { fill: var(--aviso-fundo); }
+.ico-aviso--info { stroke: var(--azul-texto); }
+.ico-aviso--info circle { fill: var(--azul-fundo); }
+.avisos-grupo { display: flex; flex-direction: column; gap: 8px; font-size: 0.9375rem; line-height: 1.45; color: var(--tinta); }
+.avisos-grupo + .avisos-grupo { padding-top: 16px; border-top: 1px solid var(--linha); }
+.avisos-grupo__titulo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; font: 650 1rem/1.3 var(--f-ui); color: var(--tinta); }
+details.avisos-grupo > summary { cursor: pointer; list-style: none; }
+details.avisos-grupo > summary::-webkit-details-marker { display: none; }
+details.avisos-grupo > summary::after { content: "›"; color: var(--grafite); font-weight: 400; transition: rotate 0.15s; }
+details.avisos-grupo[open] > summary::after { rotate: 90deg; }
+details.avisos-grupo > .regras-prefeitura { margin-inline-start: calc(1.15rem + 8px); }
+.avisos-grupo__sutil { color: var(--grafite); font-weight: 400; font-size: 0.875rem; }
+.avisos-grupo__recuo { margin: 0 0 0 calc(1.15rem + 8px); }
+.avisos-grupo__lista { list-style: none; margin: 0; padding: 0 0 0 calc(1.15rem + 8px); display: flex; flex-direction: column; gap: 10px; }
+.avisos-grupo__lista > li { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.avisos-grupo__lista--notas { gap: 16px; }
+.avisos-item__titulo { font-weight: 550; text-wrap: pretty; }
+.avisos-item__nomes, .avisos-item__detalhe { color: var(--grafite); font-size: 0.875rem; text-wrap: pretty; }
+.avisos-grupo__ciente { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 calc(1.15rem + 8px); font-weight: 550; }
+.avisos-grupo__ciente input { inline-size: 1.05rem; block-size: 1.05rem; }
+.avisos-nota__cabeca { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 4px; }
+.avisos-nota__valor { margin-inline-start: auto; }
+@media (max-width: 600px) {
+  .avisos-nota__valor { margin-inline-start: 0; }
+  .dialogo .contador-grande { font-size: 1.9rem; }
+  .dialogo .tributacao-conferir { font-size: 1.05rem; }
+}
 
 /* ---------- Toasts ---------- */
 /* Popover manual: fica na camada superior, acima dos diálogos (ver ToastProvider). */

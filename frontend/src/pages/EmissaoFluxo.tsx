@@ -5,7 +5,7 @@ import { useNomePadrao } from "../components/Abas";
 import { nomeEmpresa } from "../components/Empresas";
 import { ListaRegrasPrefeitura } from "../components/FiscalForm";
 import { formatarDocumento, moeda, nomeTomador } from "../format";
-import { Dialogo, ErroCaixa, MensagensSefin, Spinner, StatusChip, useToast } from "../ui";
+import { Dialogo, ErroCaixa, IconeAviso, IconeErro, IconeInfo, MensagensSefin, partirTexto, Spinner, StatusChip, useToast } from "../ui";
 
 type Fase = "validando" | "conferir" | "enviando" | "acompanhando";
 
@@ -223,18 +223,8 @@ export function EmissaoFluxo(props: {
               </div>
             )}
             {comErro.length > 0 && (
-              <div className="erro-caixa">
-                <div>
-                  <strong>{comErro.length} linha(s) precisam de correção antes de emitir</strong>
-                  <ul>
-                    {comErro.map((l) => (
-                      <li key={l.linha_id}>
-                        <b>{props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`}</b>: {l.erros.join(" ")}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
+              <GrupoAvisos tipo="erro" titulo={`Corrija ${comErro.length === 1 ? "1 linha" : `${comErro.length} linhas`} antes de emitir`}
+                itens={agrupar(comErro.map((l) => [l.erros, props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`]))} />
             )}
             {!bloqueado &&
               aliquotas.map((a) => (
@@ -246,42 +236,27 @@ export function EmissaoFluxo(props: {
                 />
               ))}
             {(comAviso.length > 0 || avisosGerais.length > 0) && (
-              <div className="aviso">
-                <div>
-                  {avisosGerais.length > 0 && (
-                    <>
-                      <strong>Serviço que a prefeitura não tem cadastrado</strong>
-                      <ul>
-                        {avisosGerais.map((a) => (
-                          <li key={a}>{a}</li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  {comAviso.length > 0 && (
-                    <>
-                      <strong style={avisosGerais.length ? { marginTop: 10 } : undefined}>{comAviso.length} linha(s) com aviso</strong>
-                      <ul>
-                        {comAviso.map((l) => (
-                          <li key={l.linha_id}>
-                            <b>{props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`}</b>: {l.avisos.join(" ")}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  <label style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <GrupoAvisos
+                tipo="aviso"
+                itens={[
+                  ...agrupar(avisosGerais.map((a) => [[a], "Todas as linhas"])),
+                  ...agrupar(comAviso.map((l) => [l.avisos, props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`])),
+                ]}
+              >
+                {!bloqueado && (
+                  <label className="avisos-grupo__ciente">
                     <input type="checkbox" checked={cienteAvisos} onChange={(e) => setCienteAvisos(e.target.checked)} />
-                    Li os avisos e quero emitir mesmo assim.
+                    Emitir mesmo assim
                   </label>
-                </div>
-              </div>
+                )}
+              </GrupoAvisos>
             )}
             {!bloqueado && (val.regras_prefeitura?.length ?? 0) > 0 && (
-              <details className="regras-bloco regras-bloco--emissao" open>
-                <summary>
-                  {val.regras_prefeitura!.length} aviso(s) do cadastro da prefeitura para conferir{" "}
-                  <small>não impedem a emissão</small>
+              <details className="avisos-grupo avisos-grupo--info">
+                <summary className="avisos-grupo__titulo">
+                  <IconeInfo />
+                  {val.regras_prefeitura!.length === 1 ? "1 aviso da prefeitura para conferir" : `${val.regras_prefeitura!.length} avisos da prefeitura para conferir`}
+                  <span className="avisos-grupo__sutil">não impedem a emissão</span>
                 </summary>
                 <ListaRegrasPrefeitura regras={val.regras_prefeitura!} comOrigem />
               </details>
@@ -395,14 +370,19 @@ export function EmissaoFluxo(props: {
             </div>
           )}
           {problemas.length > 0 && (
-            <div>
-              <h3 className="secao-titulo" style={{ marginTop: 8 }}>Notas com problema</h3>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <section className="avisos-grupo avisos-grupo--erro">
+              <h3 className="avisos-grupo__titulo">
+                <IconeErro /> {problemas.length === 1 ? "1 nota com problema" : `${problemas.length} notas com problema`}
+              </h3>
+              <ul className="avisos-grupo__lista avisos-grupo__lista--notas">
                 {problemas.map((e) => (
                   <ProblemaEmissao key={e.id} e={e} />
                 ))}
-              </div>
-            </div>
+              </ul>
+              {problemas.some((e) => e.erro?.aviso) && (
+                <p className="avisos-grupo__sutil avisos-grupo__recuo">Recusas da homologação podem não acontecer em produção.</p>
+              )}
+            </section>
           )}
           <ListaResumo emissoes={emissoes} />
           <ErroCaixa erro={erro} titulo="Falha ao consultar o andamento (tentando de novo)" />
@@ -422,17 +402,55 @@ function tituloFinal(l: Lote): string {
 
 function ProblemaEmissao({ e }: { e: Emissao }) {
   return (
-    <div className="erro-caixa">
-      <div style={{ width: "100%" }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "baseline", marginBottom: 8 }}>
-          <b>{nomeTomador(e)}</b>
-          <span className="num">{formatarDocumento(e.tomador_documento)}</span>
-          <span className="num" style={{ marginLeft: "auto" }}>{moeda(e.valor)}</span>
-        </div>
-        {e.erro && <MensagensSefin erro={e.erro} />}
+    <li>
+      <div className="avisos-nota__cabeca">
+        <b>{nomeTomador(e)}</b>
+        <span className="num avisos-grupo__sutil">{formatarDocumento(e.tomador_documento)}</span>
+        <span className="num avisos-nota__valor">{moeda(e.valor)}</span>
       </div>
-    </div>
+      {e.erro && <MensagensSefin erro={e.erro} semHomolog />}
+    </li>
   );
+}
+
+type ItemAviso = { titulo: string; detalhe?: string; nomes: string[] };
+
+/** Junta a mesma mensagem de várias linhas: aparece uma vez, com os clientes embaixo. */
+function agrupar(linhas: [string[], string][]): ItemAviso[] {
+  const grupos = new Map<string, ItemAviso>();
+  for (const [msgs, nome] of linhas)
+    for (const m of msgs) {
+      const g = grupos.get(m) ?? { ...partirTexto(m), nomes: [] };
+      g.nomes.push(nome);
+      grupos.set(m, g);
+    }
+  return [...grupos.values()];
+}
+
+function GrupoAvisos(props: { tipo: "erro" | "aviso"; titulo?: string; itens: ItemAviso[]; children?: React.ReactNode }) {
+  const titulo = props.titulo ?? (props.itens.length === 1 ? "1 aviso" : `${props.itens.length} avisos`);
+  return (
+    <section className={`avisos-grupo avisos-grupo--${props.tipo}`} role={props.tipo === "erro" ? "alert" : undefined}>
+      <h3 className="avisos-grupo__titulo">
+        {props.tipo === "erro" ? <IconeErro /> : <IconeAviso />} {titulo}
+      </h3>
+      <ul className="avisos-grupo__lista">
+        {props.itens.map((g) => (
+          <li key={g.titulo + (g.detalhe ?? "")}>
+            <span className="avisos-item__titulo">{g.titulo}</span>
+            <span className="avisos-item__nomes">{nomesCurtos(g.nomes)}</span>
+            {g.detalhe && <span className="avisos-item__detalhe">{g.detalhe}</span>}
+          </li>
+        ))}
+      </ul>
+      {props.children}
+    </section>
+  );
+}
+
+/** Até 6 nomes; o resto vira "e mais N". */
+function nomesCurtos(nomes: string[]): string {
+  return nomes.length <= 6 ? nomes.join(", ") : `${nomes.slice(0, 6).join(", ")} e mais ${nomes.length - 6}`;
 }
 
 function ListaResumo({ emissoes }: { emissoes: Emissao[] }) {

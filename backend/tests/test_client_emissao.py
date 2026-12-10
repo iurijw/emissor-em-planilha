@@ -323,3 +323,17 @@ def test_dicas_de_inscricao_municipal_e_do_leiaute():
     assert "inscrição municipal" in dica_para(None, e0116)  # sem código: não cai na dica de município
     assert "3 dígitos" in dica_xsd("cTribMun: [facet 'pattern'] The value '080101003' is not accepted")
     assert "suporte" in dica_xsd("Element 'x': erro sem campo conhecido")
+
+
+def test_textos_curtos_so_nos_codigos_conhecidos():
+    from emissor.nfse.errors import com_textos_curtos
+
+    erro = {
+        "tipo": "rejeicao",
+        "resumo": "A Sefin recusou a DPS",
+        "mensagens": [{"codigo": "E0314", "descricao": "x", "dica": "longa"}, {"codigo": "E9999", "descricao": "y"}],
+    }
+    m = com_textos_curtos(erro)["mensagens"]
+    assert m[0]["titulo"] == "A prefeitura não tem este código municipal" and m[0]["dica"] == "longa"
+    assert "titulo" not in m[1]
+    assert com_textos_curtos(None) is None

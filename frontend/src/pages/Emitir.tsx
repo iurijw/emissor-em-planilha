@@ -277,10 +277,11 @@ function situacaoTexto(ln: LinhaLocal, cli: Cliente | undefined, cor: Cores = CO
     if (e.status === "autorizada")
       return { texto: `✓ Nº ${e.numero_nfse} · ${new Date(e.dh_emissao || "").toLocaleDateString("pt-BR")}${amb}`, tema: { textDark: cor.azulTexto } };
     if (e.status === "cancelada" || e.status === "substituida")
-      return { texto: `Nº ${e.numero_nfse} ${STATUS_ROTULO[e.status].toLowerCase()}${amb} — ver detalhe`, tema: { textDark: cor.grafite } };
+      return { texto: `Nº ${e.numero_nfse} ${STATUS_ROTULO[e.status].toLowerCase()}${amb}`, tema: { textDark: cor.grafite } };
     const cod = e.erro?.mensagens?.[0]?.codigo;
+    const falhou = ["rejeitada", "erro"].includes(e.status);
     return {
-      texto: `${STATUS_ROTULO[e.status]}${cod ? ` · ${cod}` : ""}${amb} — ver detalhe`,
+      texto: `${falhou ? "✕ " : ""}${STATUS_ROTULO[e.status]}${cod ? ` ${cod}` : ""}${amb}`,
       tema: ["rejeitada", "erro"].includes(e.status) ? { textDark: cor.erro } : undefined,
     };
   }

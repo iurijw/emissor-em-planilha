@@ -172,6 +172,53 @@ _DICAS_CODIGO = {
     "E0802": "Este evento já foi registrado antes (pedido em duplicidade).",
 }
 
+# Texto curto para a tela: o que houve (``titulo``) e o que fazer (``acao``), uma frase cada. A descrição da Sefin e a
+# dica longa continuam na mensagem (a tela mostra em "Mais detalhes"). Só para a tela: a API pública não muda.
+_CURTOS_CODIGO: dict[str, tuple[str, str]] = {
+    "E0014": ("Este número de DPS já gerou outra nota", "Use uma série só para este sistema ou ajuste a próxima DPS."),
+    "E0010": ("Série fora da faixa de sistema próprio", "Use uma série entre 1 e 49999 em Configurações."),
+    "E0084": ("A empresa não tem estabelecimento no município", "Confira o município em Dados da empresa."),
+    "E0116": (
+        "A prefeitura não liberou esta empresa",
+        "Confira a inscrição municipal; se estiver certa, fale com a prefeitura.",
+    ),
+    "E0120": ("Inscrição municipal não encontrada", "Apague a inscrição em Dados da empresa e emita de novo."),
+    "E0237": ("Falta o endereço do cliente", "Com ISS retido a nota exige o endereço: complete o cadastro."),
+    "E0240": ("CEP do cliente não existe", "Corrija o CEP no cadastro do cliente."),
+    "E0312": ("A prefeitura não tem este serviço", "Confira o código do serviço na tributação."),
+    "E0314": (
+        "A prefeitura não tem este código municipal",
+        "Confira o código municipal na tributação ou deixe-o em branco.",
+    ),
+    "E0621": ("Falta a alíquota do ISS retido", "Informe a alíquota efetiva do mês na tributação."),
+    "E0625": ("Alíquota do ISS sem retenção", "Confira a retenção do ISS na tributação."),
+    "E0617": ("A alíquota do ISS é do município", "Confira o regime e a retenção nas configurações."),
+    "E0635": ("A alíquota do ISS é do município", "Confira o regime de apuração do Simples."),
+    "E0712": ("Falta o % de tributos do Simples", "Preencha o valor aproximado dos tributos na tributação."),
+    "E0713": ("Faltam os % aproximados de tributos", "Preencha federais, estaduais e municipais na tributação."),
+    "E0720": ("CSLL retida não cabe nesta retenção", "Apague o percentual de CSLL retida."),
+    "E0724": ("Falta a CSLL retida", "Informe o percentual de CSLL retida na tributação."),
+    "E1235": ("A Sefin recusou o leiaute do XML", "Baixe o diagnóstico em Configurações e envie ao suporte."),
+    "E0822": ("Prazo para cancelar já passou", "Peça a análise fiscal no Portal Nacional ou à prefeitura."),
+    "E0823": (
+        "Valor acima do que dá para cancelar direto",
+        "Peça a análise fiscal no Portal Nacional ou à prefeitura.",
+    ),
+    "E0840": ("A nota já foi cancelada ou substituída", "Use “Atualizar situação” para ver o estado atual."),
+}
+
+
+def com_textos_curtos(erro: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Acrescenta ``titulo`` e ``acao`` às mensagens de códigos conhecidos (para a tela)."""
+    if not erro or not erro.get("mensagens"):
+        return erro
+    novas = []
+    for m in erro["mensagens"]:
+        curto = _CURTOS_CODIGO.get((m.get("codigo") or "").upper()) if isinstance(m, dict) else None
+        novas.append(m | {"titulo": curto[0], "acao": curto[1]} if curto else m)
+    return erro | {"mensagens": novas}
+
+
 # Dicas por palavra-chave, para códigos ainda não mapeados.
 _DICAS_TEXTO = [
     (

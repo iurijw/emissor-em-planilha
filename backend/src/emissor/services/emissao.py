@@ -240,9 +240,9 @@ def validar_linhas(
             )
         if doc and not v.erros:
             if cli is None:
-                v.avisos.append("Cliente sem cadastro: a nota sairá sem o endereço do tomador.")
+                v.avisos.append("Sem cadastro: a nota sai sem o endereço do cliente.")
             elif not cli.endereco_completo:
-                v.avisos.append("Cadastro do cliente sem endereço completo: a nota sairá sem endereço.")
+                v.avisos.append("Cadastro sem endereço completo: a nota sai sem o endereço.")
             if cli and cli.situacao_cadastral and cli.situacao_cadastral.upper() != "ATIVA":
                 v.avisos.append(f"Situação cadastral do CNPJ na Receita: {cli.situacao_cadastral}.")
             dup = s.exec(
@@ -256,8 +256,7 @@ def validar_linhas(
             for e in dup:
                 if valor is not None and Decimal(e.valor) == valor:
                     v.avisos.append(
-                        f"Já existe NFS-e nº {e.numero_nfse} autorizada para este cliente com o mesmo valor "
-                        f"neste mês ({e.dh_emissao:%d/%m/%Y})."
+                        f"Já tem a nota nº {e.numero_nfse} com o mesmo valor neste mês ({e.dh_emissao:%d/%m/%Y})."
                     )
                     break
         # Nota avulsa (linha transitória, sem id): ``linha_id == None`` viraria IS NULL e qualquer avulsa na fila

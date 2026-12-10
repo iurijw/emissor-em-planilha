@@ -8,6 +8,9 @@ export interface MensagemSefin {
   descricao: string;
   complemento: string | null;
   dica: string | null;
+  /** Só na tela, para códigos conhecidos: o que houve e o que fazer, uma frase cada. */
+  titulo?: string | null;
+  acao?: string | null;
 }
 
 export interface ErroEmissao {
