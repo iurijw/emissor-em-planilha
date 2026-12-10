@@ -7,6 +7,13 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.27.0 (10/12/2026)
+
+- Tabela: novas colunas "Competência" e "Informações adicionais", escondidas por padrão e ligadas no botão "Colunas". Competência em branco continua sendo o dia da emissão.
+- Importar planilha: as colunas "Competência" e "Informações adicionais" são lidas e aparecem sozinhas na tabela.
+- Nota avulsa: campo "Competência" para emitir com outra data de competência.
+- Instalação pelo iniciar.bat: se a atualização da página falhar, o sistema tenta de novo e abre com a página anterior em vez de ficar parado.
+
 ## 0.26.0 (08/12/2026)
 
 - Emissão: o sistema já aceita a versão 1.02 do novo leiaute da nota; se a Sefin passar a exigi-la, a nota é enviada de novo nela sozinha, sem nada a fazer.
