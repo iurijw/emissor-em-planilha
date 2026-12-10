@@ -19,7 +19,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, baixar, type Aba, type Cliente, type ColunaTabela, type Linha, type Status } from "../api";
-import { documentoValido, formatarDocumento, moeda, parseTSV, parseValor, soDocumento, STATUS_ROTULO } from "../format";
+import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, parseValor, soDocumento, STATUS_ROTULO } from "../format";
 import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../components/Abas";
 import { EditorNomeCliente } from "../components/EditorNomeCliente";
 import { NotaAvulsa } from "../components/NotaAvulsa";
@@ -99,7 +99,9 @@ const MONO = "'Martian Mono Variable', Consolas, monospace";
 
 // Colunas do imóvel (só na aba com tributação de locação, 99.03): "loc:<chave>", depois das de sempre.
 type LocId = `loc:${string}`;
-type ColId = ColunaTabela | LocId;
+// Colunas opcionais (escondidas por padrão; o botão "Colunas" liga): entram antes de "Última emissão".
+type OptId = "info_adicional" | "competencia";
+type ColId = ColunaTabela | LocId | OptId;
 type Coluna = GridColumn & { id: ColId };
 const ehLoc = (id: ColId): id is LocId => id.startsWith("loc:");
 // Ordem de fábrica; cada usuário pode arrastar os títulos para outra (fica nas preferências dele).
@@ -110,7 +112,24 @@ const COLUNAS_PADRAO: Coluna[] = [
   { id: "descricao", title: "Descrição do serviço", width: 360, grow: 1 },
   { id: "situacao", title: "Última emissão", width: 230 },
 ];
-const EDITAVEIS: ColId[] = ["nome", "documento", "valor", "descricao"];
+const COLUNAS_OPCIONAIS: (Coluna & { id: OptId; explicacao: string })[] = [
+  {
+    id: "info_adicional",
+    title: "Informações adicionais",
+    width: 260,
+    explicacao: "Sai na nota em \u201cInformações complementares\u201d (até 2.000 caracteres). Aceita as variáveis da descrição.",
+  },
+  {
+    id: "competencia",
+    title: "Competência",
+    width: 130,
+    explicacao:
+      "Data em que o serviço foi prestado: 15/11/2026, 11/2026 (dia 1) ou só o dia (15 = dia 15 deste mês). " +
+      "Sem data, a competência é o dia da emissão. Não pode ser depois do dia da emissão.",
+  },
+];
+const ehOpt = (id: ColId): id is OptId => id === "info_adicional" || id === "competencia";
+const EDITAVEIS: ColId[] = ["nome", "documento", "valor", "descricao", "info_adicional", "competencia"];
 const editavel = (id: ColId) => ehLoc(id) || EDITAVEIS.includes(id);
 const POR_ID = new Map(COLUNAS_PADRAO.map((c) => [c.id, c]));
 
@@ -173,6 +192,7 @@ function aplicarValor(ln: LinhaLocal, col: ColId, texto: string): LinhaLocal {
   }
   if (col === "nome") return { ...ln, nome: texto.trim() };
   if (col === "descricao") return { ...ln, descricao: texto.trim() };
+  if (ehOpt(col)) return { ...ln, [col]: texto.trim() };
   if (ehLoc(col)) {
     const chave = col.slice(4);
     const locacao = { ...(ln.locacao ?? {}) };
@@ -212,7 +232,11 @@ function chaveOrdem(ln: LinhaLocal, col: ColId, cli: Cliente | undefined): strin
     const n = NUMERICAS_LOC.has(col.slice(4)) ? parseValor(t) : null;
     return n !== null ? Number(n) : t;
   }
-  const t = col === "nome" ? ln.nome : col === "documento" ? ln.documento : ln.descricao;
+  if (col === "competencia") {
+    const d = lerCompetencia(ln.competencia);
+    return d ? d.getTime() : ln.competencia || null;
+  }
+  const t = col === "nome" ? ln.nome : col === "documento" ? ln.documento : col === "info_adicional" ? ln.info_adicional ?? "" : ln.descricao;
   return t === "" ? null : t;
 }
 
@@ -237,7 +261,12 @@ type Passo = { linhas: LinhaLocal[]; ordem: Ordem | null; rotulo: string };
 const LIMITE_PASSOS = 100;
 const CAMPOS: (keyof Linha)[] = ["id", "nome", "documento", "valor", "valor_conta", "descricao"];
 const mesmaLinha = (a: LinhaLocal | undefined, b: LinhaLocal | undefined) =>
-  !!a && !!b && CAMPOS.every((k) => (a[k] ?? null) === (b[k] ?? null)) && mesmaLocacao(a, b);
+  !!a &&
+  !!b &&
+  CAMPOS.every((k) => (a[k] ?? null) === (b[k] ?? null)) &&
+  (a.info_adicional || "") === (b.info_adicional || "") &&
+  (a.competencia || "") === (b.competencia || "") &&
+  mesmaLocacao(a, b);
 const mesmoConteudo = (a: LinhaLocal[], b: LinhaLocal[]) => a.length === b.length && a.every((l, i) => mesmaLinha(l, b[i]));
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : `${n} ${varios}`);
 
@@ -321,12 +350,23 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     () => ({ ...(preferencias.larguras_colunas_tabela ?? {}), ...arrastando }),
     [preferencias.larguras_colunas_tabela, arrastando],
   );
+  // Coluna opcional: marcada no botão "Colunas", ou (sem escolha feita) quando alguma linha da aba a usa.
+  const escolhaOpcionais = preferencias.colunas_opcionais_tabela;
+  const opcionaisVisiveis = useMemo(
+    () =>
+      COLUNAS_OPCIONAIS.filter((c) => {
+        const marcada = escolhaOpcionais?.[c.id];
+        return marcada ?? linhas.some((l) => !!l[c.id]);
+      }).map((c) => c.id),
+    [escolhaOpcionais, linhas],
+  );
   const COLUNAS = useMemo(() => {
     const fim = BASE.at(-1)?.id === "situacao" ? BASE.length - 1 : BASE.length;
-    const todas = abaDeLocacao ? [...BASE.slice(0, fim), ...COLUNAS_IMOVEL, ...BASE.slice(fim)] : BASE;
+    const opc = COLUNAS_OPCIONAIS.filter((c) => opcionaisVisiveis.includes(c.id)).map(({ explicacao: _e, ...c }) => c);
+    const todas = [...BASE.slice(0, fim), ...opc, ...(abaDeLocacao ? COLUNAS_IMOVEL : []), ...BASE.slice(fim)];
     // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
     return todas.map((c) => (larguras[c.id] ? { ...c, width: larguras[c.id], grow: undefined } : c));
-  }, [BASE, abaDeLocacao, larguras]);
+  }, [BASE, abaDeLocacao, larguras, opcionaisVisiveis]);
   colunasRef.current = COLUNAS;
 
   const clientesQ = useQuery({ queryKey: ["clientes"], queryFn: () => api.get<Cliente[]>("/api/clientes") });
@@ -391,7 +431,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         fila.current = fila.current.then(async () => {
           try {
             const r = await api.put<{ linhas: Linha[] }>(`/api/tabela${destino ? `?aba_id=${destino}` : ""}`, {
-              linhas: estado.map(({ id, nome, documento, valor, valor_conta, descricao, locacao, ultima_emissao }) => ({
+              linhas: estado.map(({ id, nome, documento, valor, valor_conta, descricao, locacao, info_adicional, competencia, ultima_emissao }) => ({
                 id,
                 nome,
                 documento,
@@ -399,6 +439,8 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
                 valor_conta: valor_conta ?? null,
                 descricao,
                 locacao: locacao ?? null,
+                info_adicional: info_adicional ?? "",
+                competencia: competencia ?? "",
                 ultima_emissao_id: ultima_emissao?.id ?? null,
               })),
             });
@@ -466,7 +508,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
           colunasRef.current.forEach(({ id }, x) => {
             if (!editavel(id)) return;
             const a = atual[y];
-            const valorDe = (ln: LinhaLocal) => (ehLoc(id) ? textoLoc(ln, id) : ln[id as Exclude<ColunaTabela, "situacao">]);
+            const valorDe = (ln: LinhaLocal) => (ehLoc(id) ? textoLoc(ln, id) : ln[id as Exclude<ColunaTabela | OptId, "situacao">] ?? "");
             if (a && valorDe(l) === valorDe(a)) return;
             x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
           }),
@@ -582,7 +624,28 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
           themeOverride: numero || invalido ? { ...(numero ? { fontFamily: MONO, baseFontStyle: "12px" } : {}), ...(invalido ? erroCelula : {}) } : undefined,
         };
       }
-      const texto = id === "nome" ? ln.nome : ln.descricao;
+      if (id === "competencia") {
+        const t = ln.competencia ?? "";
+        const d = lerCompetencia(t);
+        const hoje = new Date();
+        const invalida = t !== "" && (d === undefined || (d !== null && d > hoje));
+        const mostrar = d ? d.toLocaleDateString("pt-BR") : t;
+        // Vazia: "hoje" apagado, como um exemplo, para lembrar que a nota sai com o dia da emissão.
+        return {
+          kind: GridCellKind.Text,
+          data: t,
+          displayData: t === "" ? "hoje" : mostrar,
+          copyData: t,
+          allowOverlay: true,
+          themeOverride: {
+            fontFamily: MONO,
+            baseFontStyle: "12px",
+            ...(t === "" ? { textDark: cores.grafiteClaro } : {}),
+            ...(invalida ? erroCelula : {}),
+          },
+        };
+      }
+      const texto = id === "nome" ? ln.nome : id === "info_adicional" ? ln.info_adicional ?? "" : ln.descricao;
       return { kind: GridCellKind.Text, data: texto, displayData: texto, allowOverlay: true };
     },
     [linhas, clientes, cores, erroCelula, COLUNAS],
@@ -791,10 +854,10 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       // As colunas do imóvel ficam juntas, na ordem da planilha: só as de sempre mudam de lugar (arrastar uma do
       // imóvel não muda nada). A ordem salva é só a das de sempre.
       const todas = colunasRef.current.map((c) => c.id);
-      if (ehLoc(todas[de])) return;
+      if (ehLoc(todas[de]) || ehOpt(todas[de])) return;
       const [movida] = todas.splice(de, 1);
       todas.splice(para, 0, movida);
-      const ids = todas.filter((id): id is ColunaTabela => !ehLoc(id));
+      const ids = todas.filter((id): id is ColunaTabela => !ehLoc(id) && !ehOpt(id));
       setSelecao({ columns: CompactSelection.empty(), rows: CompactSelection.empty() });
       salvarPreferencias({ colunas_tabela: ids }).catch((e) =>
         toast(`A nova ordem das colunas não foi salva: ${e instanceof Error ? e.message : e}`, "erro"),
@@ -953,13 +1016,22 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         <button className="btn btn--pequeno" onClick={() => setImportar(true)}>
           Importar planilha
         </button>
-        <button className="btn btn--pequeno" onClick={() => baixar(`/api/tabela/exportar?formato=xlsx&aba_id=${abaId ?? ""}`).catch((e) => toast(e.message, "erro"))}>
+        <button className="btn btn--pequeno" onClick={() => baixar(`/api/tabela/exportar?formato=xlsx&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"))}>
           Exportar Excel
         </button>
-        <button className="btn btn--pequeno btn--fantasma" onClick={() => baixar(`/api/tabela/exportar?formato=csv&aba_id=${abaId ?? ""}`).catch((e) => toast(e.message, "erro"))}>
+        <button className="btn btn--pequeno btn--fantasma" onClick={() => baixar(`/api/tabela/exportar?formato=csv&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"))}>
           CSV
         </button>
         <span className="barra__sep" />
+        <BotaoColunas
+          visiveis={opcionaisVisiveis}
+          linhas={linhas}
+          mudar={(id, mostrar) =>
+            salvarPreferencias({ colunas_opcionais_tabela: { ...(escolhaOpcionais ?? {}), [id]: mostrar } }).catch((e) =>
+              toast(`A escolha das colunas não foi salva: ${e instanceof Error ? e.message : e}`, "erro"),
+            )
+          }
+        />
         <BotaoVariaveis />
         {aba && aba.clientes.length > 0 && (
           <button
@@ -1080,7 +1152,14 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
           abaId={abaId}
           locacao={abaDeLocacao}
           fechar={() => setImportar(false)}
+          opcionais={opcionaisVisiveis}
           concluido={(ls) => {
+            // Planilha com as colunas opcionais preenchidas: elas aparecem (e ficam marcadas).
+            const usadas = COLUNAS_OPCIONAIS.filter((c) => ls.some((l) => !!l[c.id]) && !opcionaisVisiveis.includes(c.id));
+            if (usadas.length)
+              salvarPreferencias({
+                colunas_opcionais_tabela: { ...(escolhaOpcionais ?? {}), ...Object.fromEntries(usadas.map((c) => [c.id, true])) },
+              }).catch(() => undefined);
             // Já está salva no servidor; entra no histórico para poder voltar à tabela de antes.
             versao.current++;
             pilhaDesfazer.current = [...pilhaDesfazer.current.slice(-(LIMITE_PASSOS - 1)), { linhas: linhasRef.current, ordem: ordemRef.current, rotulo: "Importar planilha" }];
@@ -1203,13 +1282,17 @@ const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] =
 ];
 
 /** Colunas e linhas de exemplo do modelo: as de sempre e, na aba de aluguel, as do imóvel. */
-function modeloImportar(locacao: boolean) {
+function modeloImportar(locacao: boolean, opcionais: OptId[] = []) {
   const titulos = [
     ...TITULOS_BASE,
+    ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) => ({ titulo: c.title, obrigatorio: false, num: false })),
     ...(locacao ? COLUNAS_LOCACAO.map((c) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero })) : []),
   ];
   const linhas = (locacao ? EXEMPLO_ALUGUEL : EXEMPLO_IMPORTAR).map((l, i) => [
     ...l,
+    ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) =>
+      c.id === "competencia" ? ["", "30/11/2026"][i] ?? "" : ["", "Contrato 2026/015"][i] ?? "",
+    ),
     ...(locacao ? COLUNAS_LOCACAO.map((c) => c.exemplo[i]) : []),
   ]);
   return { titulos, linhas };
@@ -1218,8 +1301,8 @@ function modeloImportar(locacao: boolean) {
 const letraColuna = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letraColuna(Math.floor(i / 26) - 1) + letraColuna(i % 26));
 
 /** Modelo em CSV (separado por ";", com BOM para o Excel abrir os acentos), com as mesmas colunas da prévia. */
-function baixarModelo(locacao: boolean) {
-  const { titulos, linhas } = modeloImportar(locacao);
+function baixarModelo(locacao: boolean, opcionais: OptId[] = []) {
+  const { titulos, linhas } = modeloImportar(locacao, opcionais);
   const tabela = [titulos.map((t) => t.titulo), ...linhas];
   const csv = "\ufeff" + tabela.map((l) => l.map((c) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(";")).join("\r\n");
   const a = document.createElement("a");
@@ -1232,15 +1315,17 @@ function baixarModelo(locacao: boolean) {
 function Importar({
   abaId,
   locacao,
+  opcionais,
   fechar,
   concluido,
 }: {
   abaId: number | null;
   locacao: boolean;
+  opcionais: OptId[];
   fechar: () => void;
   concluido: (l: Linha[]) => void;
 }) {
-  const modelo = modeloImportar(locacao);
+  const modelo = modeloImportar(locacao, opcionais);
   const [modo, setModo] = useState<"substituir" | "acrescentar">("substituir");
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -1313,7 +1398,7 @@ function Importar({
         </span>{" "}
         A linha de títulos é opcional (sem ela, vale a ordem acima{locacao ? ", só para as 4 primeiras colunas" : ""}). O nome pode ficar vazio: o
         sistema busca pelo CNPJ.{" "}
-        <button type="button" className="btn-texto" onClick={() => baixarModelo(locacao)}>
+        <button type="button" className="btn-texto" onClick={() => baixarModelo(locacao, opcionais)}>
           Baixar modelo
         </button>
       </p>
@@ -1337,5 +1422,58 @@ function Importar({
         </p>
       </details>
     </Dialogo>
+  );
+}
+
+/** Botão "Colunas": liga e desliga as colunas opcionais (informações adicionais e competência). */
+function BotaoColunas({
+  visiveis,
+  linhas,
+  mudar,
+}: {
+  visiveis: OptId[];
+  linhas: Linha[];
+  mudar: (id: OptId, mostrar: boolean) => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  // Coluna escondida com valor preenchido continua indo para a nota: o botão avisa com um ponto.
+  const escondidasComValor = COLUNAS_OPCIONAIS.filter((c) => !visiveis.includes(c.id) && linhas.some((l) => !!l[c.id]));
+  return (
+    <>
+      <button
+        type="button"
+        className="btn btn--pequeno btn--fantasma"
+        onClick={() => setAberto(true)}
+        title={escondidasComValor.length ? "Há colunas escondidas com valores que vão para as notas" : "Mostrar ou esconder colunas"}
+      >
+        Colunas{escondidasComValor.length ? " •" : ""}
+      </button>
+      {aberto && (
+        <Dialogo titulo="Colunas da tabela" fechar={() => setAberto(false)}>
+          <p style={{ marginTop: 0 }}>Nome, CNPJ/CPF, Valor e Descrição aparecem sempre. Estas são opcionais:</p>
+          {COLUNAS_OPCIONAIS.map((c) => {
+            const preenchidas = linhas.filter((l) => !!l[c.id]).length;
+            return (
+              <label key={c.id} className="campo-check" style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 14 }}>
+                <input type="checkbox" checked={visiveis.includes(c.id)} onChange={(e) => mudar(c.id, e.target.checked)} />
+                <span>
+                  <b>{c.title}</b>
+                  {preenchidas > 0 && (
+                    <span className="num" style={{ marginLeft: 8, color: "var(--grafite)" }}>
+                      {preenchidas} linha(s) preenchida(s)
+                    </span>
+                  )}
+                  <br />
+                  <small>{c.explicacao}</small>
+                </span>
+              </label>
+            );
+          })}
+          <p style={{ marginBottom: 0 }}>
+            <small>Coluna escondida com algo preenchido continua indo para a nota.</small>
+          </p>
+        </Dialogo>
+      )}
+    </>
   );
 }

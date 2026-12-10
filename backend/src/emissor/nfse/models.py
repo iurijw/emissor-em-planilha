@@ -341,6 +341,8 @@ class DadosNota:
     # Nota sem tomador (infDPS/toma é opcional no leiaute): escolhido na nota avulsa e na API; na tabela, linha sem
     # CNPJ/CPF e sem nome. Retenção pelo tomador e IBS/CBS no domicílio do adquirente o exigem (E0204, E0234/E0243).
     sem_tomador: bool = False
+    # Data de competência (dCompet, AAAA-MM-DD); None = dia da emissão
+    d_compet: str | None = None
 
     @classmethod
     def de_dict(cls, d: dict | None) -> DadosNota:
@@ -368,6 +370,7 @@ class DadosNota:
             ref_nfse=[str(c) for c in d.get("ref_nfse") or [] if str(c).strip()],
             locacao=limpar_locacao(d.get("locacao")),
             sem_tomador=bool(d.get("sem_tomador")),
+            d_compet=d.get("d_compet") or None,
         )
 
     def para_dict(self) -> dict:
@@ -390,6 +393,7 @@ class DadosNota:
             "ref_nfse": self.ref_nfse or None,
             "locacao": self.locacao or None,
             "sem_tomador": True if self.sem_tomador else None,
+            "d_compet": self.d_compet,
         }
         return {k: v for k, v in d.items() if v is not None}
 

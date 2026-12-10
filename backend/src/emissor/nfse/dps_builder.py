@@ -217,8 +217,8 @@ def build_dps(inp: DpsInput) -> etree._Element:
     _sub(inf, "verAplic", VER_APLIC)
     _sub(inf, "serie", str(serie_int))
     _sub(inf, "nDPS", str(inp.n_dps))
-    # Competência = data da emissão (requisito do usuário).
-    _sub(inf, "dCompet", inp.dh_emi.date().isoformat())
+    # Competência = a informada na nota (tabela/avulsa/API) ou a data da emissão.
+    _sub(inf, "dCompet", inp.nota.d_compet or inp.dh_emi.date().isoformat())
     _sub(inf, "tpEmit", cfg.tp_emit)
     nt009 = eh_nt009(pasta)
     dest_inf = dest_em_infdps(pasta)

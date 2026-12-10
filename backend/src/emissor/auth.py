@@ -125,7 +125,8 @@ class Acesso:
 # Só estas chaves são aceitas (o resto é ignorado), cada uma com o seu tipo. Ficam no usuário, então valem em
 # qualquer navegador em que ele entrar.
 COLUNAS_TABELA = ("nome", "documento", "valor", "descricao", "situacao")
-PREFERENCIAS = ("aviso_2fa_dispensado", "colunas_tabela", "larguras_colunas_tabela")
+PREFERENCIAS = ("aviso_2fa_dispensado", "colunas_tabela", "larguras_colunas_tabela", "colunas_opcionais_tabela")
+COLUNAS_OPCIONAIS_TABELA = ("info_adicional", "competencia")
 _COLUNA_LARGURA = re.compile(r"(loc:)?[a-z_]{1,40}")
 
 
@@ -138,6 +139,11 @@ def _preferencia_valida(chave: str, valor: object) -> object | None:
         ids = [c for c in valor if isinstance(c, str) and c in COLUNAS_TABELA]
         # Ordem completa e sem repetição; uma lista incompleta (versão antiga da tela) é descartada.
         return ids if sorted(ids) == sorted(COLUNAS_TABELA) else None
+    if chave == "colunas_opcionais_tabela":
+        # {coluna opcional: mostrar?}; sem a chave, a coluna aparece só quando alguma linha a usa.
+        if not isinstance(valor, dict):
+            return None
+        return {c: bool(v) for c, v in valor.items() if c in COLUNAS_OPCIONAIS_TABELA and isinstance(v, bool)}
     if chave == "larguras_colunas_tabela":
         # {coluna: largura em px} das colunas que o usuário arrastou (também as do imóvel, "loc:<campo>").
         if not isinstance(valor, dict):

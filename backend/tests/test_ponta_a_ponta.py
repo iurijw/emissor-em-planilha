@@ -1655,6 +1655,10 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert prefs["larguras_colunas_tabela"] == {"valor": 200, "loc:iptu": 70, "descricao": 900}
     prefs = ok(api.put("/api/auth/preferencias", json={"larguras_colunas_tabela": None})).json()
     assert "larguras_colunas_tabela" not in prefs
+    prefs = ok(
+        api.put("/api/auth/preferencias", json={"colunas_opcionais_tabela": {"competencia": True, "x": True}})
+    ).json()
+    assert prefs["colunas_opcionais_tabela"] == {"competencia": True}
 
     # Usuários e convite
     convite = ok(api.post("/api/usuarios", json={"email": "op@exemplo.com.br", "nome": "Op"})).json()
@@ -1766,6 +1770,8 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert lote["contagem"] == {"autorizada": 1}
     ok(api.get("/api/lotes"))
     ok(api.post("/api/avulsa/validar", json={"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x"}))
+    futura = {"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x", "d_compet": "01/01/2999"}
+    assert "E0015" in ok(api.post("/api/avulsa/validar", json=futura)).json()["linhas"][0]["erros"][0]
     avulsa = ok(api.post("/api/avulsa", json={"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x"}))
     pendente = ok(api.post("/api/lotes", json={"linha_ids": ids_aba})).json()
     ok(api.post(f"/api/lotes/{pendente['id']}/cancelar"))

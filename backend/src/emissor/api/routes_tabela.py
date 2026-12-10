@@ -66,6 +66,8 @@ class LinhaEntrada(BaseModel):
     valor_conta: str | None = None  # "=300+23+52": a conta que deu o valor, só para editar de novo
     descricao: str = ""
     locacao: dict[str, str | float | None] | None = None  # só nas abas de locação de imóvel (nfse/locacao.py)
+    info_adicional: str | None = None  # coluna opcional: informações complementares da nota (até 2.000)
+    competencia: str | None = None  # coluna opcional: competência como digitada (vazia = dia da emissão)
 
 
 class TabelaEntrada(BaseModel):
@@ -123,6 +125,8 @@ def salvar_tabela(entrada: TabelaEntrada, aba_id: int | None = None) -> dict[str
             ln.descricao = (e.descricao or "").strip()
             locacao = limpar_locacao(e.locacao)
             ln.locacao_json = json.dumps(locacao, ensure_ascii=False) if locacao else None
+            ln.info_adicional = (e.info_adicional or "").strip()[:4000] or None
+            ln.competencia = (e.competencia or "").strip()[:40] or None
             ln.atualizado_em = agora()
             s.add(ln)
             s.flush()
@@ -163,6 +167,8 @@ def importar_tabela(
                     valor=li.valor,
                     descricao=li.descricao,
                     locacao_json=json.dumps(li.locacao, ensure_ascii=False) if li.locacao else None,
+                    info_adicional=li.info_adicional or None,
+                    competencia=li.competencia or None,
                 )
             )
         s.commit()
@@ -253,20 +259,26 @@ def _aba_de_locacao(aba: Aba) -> bool:
 
 
 @router.get("/tabela/exportar")
-def exportar_tabela(formato: str = "xlsx", aba_id: int | None = None) -> Response:
+def exportar_tabela(formato: str = "xlsx", aba_id: int | None = None, colunas: str | None = None) -> Response:
     aba = _aba(aba_id)
     linhas = _listar_linhas(aba.id)
     locacao = _aba_de_locacao(aba) or any(ln.get("locacao") for ln in linhas)
+    # Colunas opcionais só quando alguma linha as usa ou a tela as mostra
+    opcionais = [
+        c
+        for c in tabela_service.COLUNAS_OPCIONAIS
+        if c in (colunas or "").split(",") or any(ln.get(c) for ln in linhas)
+    ]
     sufixo = re.sub(r"[^0-9A-Za-z]+", "-", unicodedata.normalize("NFKD", aba.nome).encode("ascii", "ignore").decode())
     nome = f"notas-a-emitir-{sufixo.strip('-').lower() or 'aba'}-{datetime.now():%Y%m%d}"
     if formato == "csv":
         return Response(
-            tabela_service.exportar_csv(linhas, locacao),
+            tabela_service.exportar_csv(linhas, locacao, opcionais),
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{nome}.csv"'},
         )
     return Response(
-        tabela_service.exportar_xlsx(linhas, locacao),
+        tabela_service.exportar_xlsx(linhas, locacao, opcionais),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nome}.xlsx"'},
     )

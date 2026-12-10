@@ -202,3 +202,35 @@ export function parseTSV(texto: string): string[][] {
 export function nomeTomador(e: { tomador_nome: string; tomador_documento: string }): string {
   return e.tomador_nome || (e.tomador_documento ? "" : "Sem tomador");
 }
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/**
+ * Competência digitada na tabela (mesma regra de `services/competencia.py`): Date, null se vazia (= dia da emissão)
+ * ou undefined se não dá para ler.
+ */
+export function lerCompetencia(texto: string | null | undefined, hoje = new Date()): Date | null | undefined {
+  const t = (texto ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/[.-]/g, "/");
+  if (!t) return null;
+  const ano = (a: string) => (a.length <= 2 ? 2000 + Number(a) : Number(a));
+  const data = (a: number, m: number, d: number) => {
+    const r = new Date(a, m - 1, d);
+    return r.getFullYear() === a && r.getMonth() === m - 1 && r.getDate() === d ? r : undefined;
+  };
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})(t.*)?$/))) return data(+m[1], +m[2], +m[3]);
+  if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/))) return data(ano(m[3]), +m[2], +m[1]);
+  if ((m = t.match(/^(\d{1,2})\/(\d{4})$/))) return data(+m[2], +m[1], 1);
+  if ((m = t.match(/^([a-z]{3})[a-z]*\/(\d{2}|\d{4})$/))) {
+    const i = MESES_CURTOS.indexOf(m[1]);
+    return i < 0 ? undefined : data(ano(m[2]), i + 1, 1);
+  }
+  if ((m = t.match(/^(\d{1,2})$/))) return data(hoje.getFullYear(), hoje.getMonth() + 1, +m[1]);
+  return undefined;
+}

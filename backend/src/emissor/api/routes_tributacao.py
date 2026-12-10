@@ -17,8 +17,8 @@ from emissor.api.deps import AdminEmpresa, UsuarioAtual
 from emissor.api.routes_emissoes import obter_lote
 from emissor.db import Aba, Cliente, Emissao, LinhaTabela, Tributacao, agora, obter_config, sessao
 from emissor.nfse.models import DadosNota, aplicar_tributacao, normalizar_documento, tributacao_de
+from emissor.services import competencia, parametros, regras_prefeitura
 from emissor.services import historico as historico_service
-from emissor.services import parametros, regras_prefeitura
 from emissor.services import tabela as tabela_service
 from emissor.services import tributacao as trib_service
 from emissor.services.emissao import (
@@ -336,6 +336,16 @@ def excluir_aba(aba_id: int, acesso: UsuarioAtual) -> dict[str, bool]:
 # --- nota avulsa -----------------------------------------------------------------------------------------
 
 
+def _competencia_iso(texto: str | None) -> str | None:
+    """Competência digitada → AAAA-MM-DD; texto que não dá para ler fica como está (a validação recusa)."""
+    t = (texto or "").strip()
+    try:
+        d = competencia.interpretar(t, agora().date())
+    except ValueError:
+        return t
+    return d.isoformat() if d else None
+
+
 class AvulsaEntrada(BaseModel):
     """Uma nota: tomador, valor, descrição e, se precisar, a tributação e os dados que valem só para ela.
 
@@ -387,6 +397,12 @@ class AvulsaEntrada(BaseModel):
         description="Nota sem tomador (o leiaute permite): deixe `nome`, `documento` e `tomador_exterior` vazios. "
         "Recusada com ISS retido pelo tomador, nos serviços com ISS no domicílio do tomador e com IBS/CBS cujo "
         "indicador da operação é o domicílio do tomador (ex.: 100301).",
+    )
+    d_compet: str | None = Field(
+        None,
+        description="Data de competência (`AAAA-MM-DD`, `DD/MM/AAAA` ou `MM/AAAA` = dia 1). Vazia = dia da emissão. "
+        "Não pode ser depois do dia da emissão (E0015).",
+        examples=["2026-11-30"],
     )
     # Só desta nota: informações complementares e descontos (valores em R$, como o valor)
     x_inf_comp: str | None = Field(
@@ -507,6 +523,7 @@ def _nota(s, entrada: AvulsaEntrada) -> NotaAvulsa:
             "ref_nfse": [c.strip().upper() for c in entrada.ref_nfse or [] if c and c.strip()],
             "locacao": entrada.locacao,
             "sem_tomador": entrada.sem_tomador,
+            "d_compet": _competencia_iso(entrada.d_compet),
             **{k: v for k, v in descontos.items() if v and Decimal(v) != 0},
         }
     )
