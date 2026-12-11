@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { type AliquotaIss, api, baixar, type DadosTributacao, type Emissao, type Lote, type Status, type Validacao } from "../api";
+import { type AliquotaIss, api, baixar, type DadosTributacao, type Emissao, type Lote, type RegraPrefeitura, type Status, type Validacao } from "../api";
 import { useNomePadrao } from "../components/Abas";
 import { nomeEmpresa } from "../components/Empresas";
-import { ListaRegrasPrefeitura } from "../components/FiscalForm";
 import { formatarDocumento, moeda, nomeTomador } from "../format";
 import { Dialogo, ErroCaixa, IconeAviso, IconeErro, IconeInfo, MensagensSefin, partirTexto, Spinner, StatusChip, useToast } from "../ui";
 
@@ -222,9 +221,21 @@ export function EmissaoFluxo(props: {
                 </div>
               </div>
             )}
-            {comErro.length > 0 && (
-              <GrupoAvisos tipo="erro" titulo={`Corrija ${comErro.length === 1 ? "1 linha" : `${comErro.length} linhas`} antes de emitir`}
-                itens={agrupar(comErro.map((l) => [l.erros, props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`]))} />
+            {(comErro.length > 0 || comAviso.length > 0 || avisosGerais.length > 0 || (!bloqueado && (val.regras_prefeitura?.length ?? 0) > 0)) && (
+              <ConferenciaPorCliente
+                comErro={comErro}
+                comAviso={comAviso}
+                avisosGerais={avisosGerais}
+                regras={bloqueado ? [] : val.regras_prefeitura ?? []}
+                nomes={props.nomes}
+              >
+                {!bloqueado && (comAviso.length > 0 || avisosGerais.length > 0) && (
+                  <label className="linhas-aviso__ciente">
+                    <input type="checkbox" checked={cienteAvisos} onChange={(e) => setCienteAvisos(e.target.checked)} />
+                    Emitir mesmo com os avisos
+                  </label>
+                )}
+              </ConferenciaPorCliente>
             )}
             {!bloqueado &&
               aliquotas.map((a) => (
@@ -235,32 +246,6 @@ export function EmissaoFluxo(props: {
                   onChange={(r) => setRespostasIss((atual) => ({ ...atual, [chaveIss(a)]: r }))}
                 />
               ))}
-            {(comAviso.length > 0 || avisosGerais.length > 0) && (
-              <GrupoAvisos
-                tipo="aviso"
-                itens={[
-                  ...agrupar(avisosGerais.map((a) => [[a], "Todas as linhas"])),
-                  ...agrupar(comAviso.map((l) => [l.avisos, props.nomes.get(l.linha_id) || `Linha ${l.linha_id}`])),
-                ]}
-              >
-                {!bloqueado && (
-                  <label className="avisos-grupo__ciente">
-                    <input type="checkbox" checked={cienteAvisos} onChange={(e) => setCienteAvisos(e.target.checked)} />
-                    Emitir mesmo assim
-                  </label>
-                )}
-              </GrupoAvisos>
-            )}
-            {!bloqueado && (val.regras_prefeitura?.length ?? 0) > 0 && (
-              <details className="avisos-grupo avisos-grupo--info">
-                <summary className="avisos-grupo__titulo">
-                  <IconeInfo />
-                  {val.regras_prefeitura!.length === 1 ? "1 aviso da prefeitura para conferir" : `${val.regras_prefeitura!.length} avisos da prefeitura para conferir`}
-                  <span className="avisos-grupo__sutil">não impedem a emissão</span>
-                </summary>
-                <ListaRegrasPrefeitura regras={val.regras_prefeitura!} comOrigem />
-              </details>
-            )}
             {prod && !bloqueado && (
               <label className="campo" style={{ maxWidth: 380 }}>
                 <span>{empresa ? `Para confirmar a emissão em produção por ${empresa}, digite EMITIR` : "Para confirmar a emissão em produção, digite EMITIR"}</span>
@@ -369,21 +354,7 @@ export function EmissaoFluxo(props: {
               </div>
             </div>
           )}
-          {problemas.length > 0 && (
-            <section className="avisos-grupo avisos-grupo--erro">
-              <h3 className="avisos-grupo__titulo">
-                <IconeErro /> {problemas.length === 1 ? "1 nota com problema" : `${problemas.length} notas com problema`}
-              </h3>
-              <ul className="avisos-grupo__lista avisos-grupo__lista--notas">
-                {problemas.map((e) => (
-                  <ProblemaEmissao key={e.id} e={e} />
-                ))}
-              </ul>
-              {problemas.some((e) => e.erro?.aviso) && (
-                <p className="avisos-grupo__sutil avisos-grupo__recuo">Recusas da homologação podem não acontecer em produção.</p>
-              )}
-            </section>
-          )}
+          {problemas.length > 0 && <NotasRecusadas problemas={problemas} />}
           <ListaResumo emissoes={emissoes} />
           <ErroCaixa erro={erro} titulo="Falha ao consultar o andamento (tentando de novo)" />
         </div>
@@ -400,47 +371,52 @@ function tituloFinal(l: Lote): string {
   return "Emissão interrompida";
 }
 
-function ProblemaEmissao({ e }: { e: Emissao }) {
+/** Placar e uma linha por cliente: quem, o que houve e, ao abrir, o que fazer. */
+function ConferenciaPorCliente(props: {
+  comErro: Validacao["linhas"];
+  comAviso: Validacao["linhas"];
+  avisosGerais: string[];
+  regras: RegraPrefeitura[];
+  nomes: Map<number, string>;
+  children?: React.ReactNode;
+}) {
+  const nome = (id: number) => props.nomes.get(id) || `Linha ${id}`;
+  const linhas: LinhaAviso[] = [
+    ...props.comErro.flatMap((l) => l.erros.map((m) => ({ tipo: "erro" as const, quem: nome(l.linha_id), ...partirTexto(m) }))),
+    ...props.avisosGerais.map((m) => ({ tipo: "aviso" as const, quem: "Todas as linhas", ...partirTexto(m) })),
+    ...props.comAviso.flatMap((l) => l.avisos.map((m) => ({ tipo: "aviso" as const, quem: nome(l.linha_id), ...partirTexto(m) }))),
+    ...props.regras.map((r) => ({
+      tipo: "info" as const,
+      quem: "Prefeitura",
+      titulo: r.titulo,
+      detalhe: [r.mensagem, r.origem ? `Na ${r.origem}.` : ""].filter(Boolean).join(" "),
+    })),
+  ];
+  const nAvisos = props.comAviso.length + props.avisosGerais.length;
   return (
-    <li>
-      <div className="avisos-nota__cabeca">
-        <b>{nomeTomador(e)}</b>
-        <span className="num avisos-grupo__sutil">{formatarDocumento(e.tomador_documento)}</span>
-        <span className="num avisos-nota__valor">{moeda(e.valor)}</span>
-      </div>
-      {e.erro && <MensagensSefin erro={e.erro} semHomolog />}
-    </li>
-  );
-}
-
-type ItemAviso = { titulo: string; detalhe?: string; nomes: string[] };
-
-/** Junta a mesma mensagem de várias linhas: aparece uma vez, com os clientes embaixo. */
-function agrupar(linhas: [string[], string][]): ItemAviso[] {
-  const grupos = new Map<string, ItemAviso>();
-  for (const [msgs, nome] of linhas)
-    for (const m of msgs) {
-      const g = grupos.get(m) ?? { ...partirTexto(m), nomes: [] };
-      g.nomes.push(nome);
-      grupos.set(m, g);
-    }
-  return [...grupos.values()];
-}
-
-function GrupoAvisos(props: { tipo: "erro" | "aviso"; titulo?: string; itens: ItemAviso[]; children?: React.ReactNode }) {
-  const titulo = props.titulo ?? (props.itens.length === 1 ? "1 aviso" : `${props.itens.length} avisos`);
-  return (
-    <section className={`avisos-grupo avisos-grupo--${props.tipo}`} role={props.tipo === "erro" ? "alert" : undefined}>
-      <h3 className="avisos-grupo__titulo">
-        {props.tipo === "erro" ? <IconeErro /> : <IconeAviso />} {titulo}
-      </h3>
-      <ul className="avisos-grupo__lista">
-        {props.itens.map((g) => (
-          <li key={g.titulo + (g.detalhe ?? "")}>
-            <span className="avisos-item__titulo">{g.titulo}</span>
-            <span className="avisos-item__nomes">{nomesCurtos(g.nomes)}</span>
-            {g.detalhe && <span className="avisos-item__detalhe">{g.detalhe}</span>}
-          </li>
+    <section className="linhas-aviso" role={props.comErro.length ? "alert" : undefined}>
+      <p className="linhas-aviso__placar">
+        {props.comErro.length > 0 && (
+          <span className="linhas-aviso__conta linhas-aviso__conta--erro">
+            <IconeErro /> {props.comErro.length} para corrigir
+          </span>
+        )}
+        {nAvisos > 0 && (
+          <span className="linhas-aviso__conta linhas-aviso__conta--aviso">
+            <IconeAviso /> {nAvisos} {nAvisos === 1 ? "aviso" : "avisos"}
+          </span>
+        )}
+        {props.regras.length > 0 && (
+          <span className="linhas-aviso__conta linhas-aviso__conta--info">
+            <IconeInfo /> {props.regras.length} da prefeitura
+          </span>
+        )}
+      </p>
+      <ul className="linhas-aviso__lista">
+        {linhas.map((l, i) => (
+          <LinhaDeAviso key={i} tipo={l.tipo} quem={l.quem} oque={l.titulo}>
+            {l.detalhe && <p>{l.detalhe}</p>}
+          </LinhaDeAviso>
         ))}
       </ul>
       {props.children}
@@ -448,9 +424,79 @@ function GrupoAvisos(props: { tipo: "erro" | "aviso"; titulo?: string; itens: It
   );
 }
 
-/** Até 6 nomes; o resto vira "e mais N". */
-function nomesCurtos(nomes: string[]): string {
-  return nomes.length <= 6 ? nomes.join(", ") : `${nomes.slice(0, 6).join(", ")} e mais ${nomes.length - 6}`;
+type LinhaAviso = { tipo: "erro" | "aviso" | "info"; quem: string; titulo: string; detalhe?: string };
+
+/** Uma linha da lista; com conteúdo, abre ao clicar (details nativo). */
+function LinhaDeAviso(props: {
+  tipo: "erro" | "aviso" | "info";
+  quem: string;
+  oque: React.ReactNode;
+  valor?: string;
+  aberta?: boolean;
+  children?: React.ReactNode;
+}) {
+  const icone = props.tipo === "erro" ? <IconeErro /> : props.tipo === "aviso" ? <IconeAviso /> : <IconeInfo />;
+  const resumo = (
+    <>
+      {icone}
+      <span className="linha-aviso__quem" title={props.quem}>
+        {props.quem}
+      </span>
+      <span className="linha-aviso__oque">{props.oque}</span>
+      {props.valor && <span className="linha-aviso__valor num">{props.valor}</span>}
+    </>
+  );
+  const temMais = Array.isArray(props.children) ? props.children.some(Boolean) : !!props.children;
+  return (
+    <li className={`linha-aviso linha-aviso--${props.tipo}${props.valor ? " linha-aviso--valor" : ""}`}>
+      {temMais ? (
+        <details open={props.aberta}>
+          <summary className="linha-aviso__resumo">{resumo}</summary>
+          <div className="linha-aviso__mais">{props.children}</div>
+        </details>
+      ) : (
+        <div className="linha-aviso__resumo">{resumo}</div>
+      )}
+    </li>
+  );
+}
+
+/** Resultado do lote: uma linha por nota recusada (a primeira já aberta). */
+function NotasRecusadas({ problemas }: { problemas: Emissao[] }) {
+  return (
+    <section className="linhas-aviso">
+      <p className="linhas-aviso__placar">
+        <span className="linhas-aviso__conta linhas-aviso__conta--erro">
+          <IconeErro /> {problemas.length === 1 ? "1 nota com problema" : `${problemas.length} notas com problema`}
+        </span>
+      </p>
+      <ul className="linhas-aviso__lista">
+        {problemas.map((e, i) => {
+          const m = e.erro?.mensagens[0];
+          return (
+            <LinhaDeAviso
+              key={e.id}
+              tipo="erro"
+              quem={nomeTomador(e)}
+              valor={moeda(e.valor)}
+              aberta={i === 0}
+              oque={
+                <>
+                  {m?.codigo && <code>{m.codigo}</code>} {m ? m.titulo || m.descricao : e.erro?.resumo ?? "Falha no envio"}
+                </>
+              }
+            >
+              {e.tomador_documento && <p className="num">{formatarDocumento(e.tomador_documento)}</p>}
+              {e.erro && <MensagensSefin erro={e.erro} semHomolog />}
+            </LinhaDeAviso>
+          );
+        })}
+      </ul>
+      {problemas.some((e) => e.erro?.aviso) && (
+        <p className="linhas-aviso__nota">Recusas da homologação podem não acontecer em produção.</p>
+      )}
+    </section>
+  );
 }
 
 function ListaResumo({ emissoes }: { emissoes: Emissao[] }) {
