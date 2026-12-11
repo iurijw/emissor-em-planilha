@@ -249,6 +249,11 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   não fica em dúvida) com a mensagem de quem recusou (Sefin ou ADN, e o ambiente). Antes virava "a conexão caiu". Visto
   com um e-CNPJ da AC CONSULTI RFB: o ADN da Produção Restrita recusa (conferência da prefeitura e sincronização
   falham na homologação), a Sefin da Produção Restrita e o ADN de produção aceitam.
+- **E0715 por revogação não conferida** (2026-12-11): a Sefin às vezes recusa a DPS com E0715 ("Certificado Digital da
+  assinatura inválido") porque não conseguiu consultar a revogação do certificado (`OfflineRevocation`/
+  `RevocationStatusUnknown` no complemento; visto em produção com um A1 da AC SAFEWEB por procuração, e a mesma DPS passou
+  minutos depois). `SefinError.revogacao_nao_conferida`: `enviar_dps` reenvia a mesma DPS depois de 10 s e 20 s; a dica
+  do E0715 explica os dois casos.
 - `POST /api/emissoes/{id}/verificar`: resolve emissões com erro de comunicação consultando a Sefin.
 - Validação prévia (`POST /api/tabela/validar`): erros bloqueiam; avisos (sem endereço, CNPJ não ATIVO,
   mesma nota já autorizada no mês para o mesmo cliente e valor) só alertam.
