@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { copiar, Dialogo, ErroCaixa, Spinner, useToast } from "../ui";
+import { copiar, Dialogo, ErroCaixa, SEM_GERENCIADOR_DE_SENHAS, Spinner, useToast } from "../ui";
 import { useTributacoes } from "./Abas";
 import { CatalogoIntegracoes } from "./CatalogoIntegracoes";
 
@@ -730,9 +730,9 @@ function ReceberCobrancas({ d, tipo, pedido }: { d: Integracoes; tipo: TipoConec
               <input
                 data-autofocus
                 type="password"
-                autoComplete="new-password"
-                data-1p-ignore
-                data-lpignore="true"
+                id="conector-chave-api"
+                name="chave-api"
+                {...SEM_GERENCIADOR_DE_SENHAS}
                 spellCheck={false}
                 className="num"
                 placeholder={stripe ? "rk_live_..." : "$aact_prod_..."}
@@ -876,9 +876,9 @@ function ReceberCobrancas({ d, tipo, pedido }: { d: Integracoes; tipo: TipoConec
                   <span>Cole aqui o segredo de assinatura do destino (whsec_...)</span>
                   <input
                     type="password"
-                    autoComplete="new-password"
-                    data-1p-ignore
-                    data-lpignore="true"
+                    id="conector-segredo-webhook"
+                    name="segredo-webhook"
+                    {...SEM_GERENCIADOR_DE_SENHAS}
                     spellCheck={false}
                     className="num"
                     placeholder="whsec_..."

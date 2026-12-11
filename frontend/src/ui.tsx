@@ -371,6 +371,17 @@ export function Spinner() {
 }
 
 /** Copia texto; funciona também em HTTP na rede local, onde navigator.clipboard não existe. */
+/** Campos de senha que não são do login (senha do certificado, chaves de API): os gerenciadores de senhas não devem
+ * oferecer, preencher nem salvar a senha do usuário neles. Cada gerenciador tem o seu sinal (1Password, LastPass,
+ * Bitwarden, Dashlane e outros); o Chrome e o Safari seguem o `autocomplete`. */
+export const SEM_GERENCIADOR_DE_SENHAS = {
+  autoComplete: "new-password",
+  "data-1p-ignore": "true",
+  "data-lpignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;
+
 export async function copiar(texto: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(texto);

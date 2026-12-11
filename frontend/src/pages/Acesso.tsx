@@ -79,17 +79,19 @@ export function TelaLogin({ sessao }: { sessao: Sessao }) {
       <form className="acesso__form" onSubmit={enviar}>
         <label className="campo">
           <span>E-mail</span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!pedeCodigo} disabled={pedeCodigo} />
+          <input type="email" id="entrar-email" name="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus={!pedeCodigo} readOnly={pedeCodigo} />
         </label>
         <label className="campo">
           <span>Senha</span>
-          <input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required disabled={pedeCodigo} />
+          <input type="password" id="entrar-senha" name="senha" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required readOnly={pedeCodigo} />
         </label>
         {pedeCodigo && (
           <label className="campo">
             <span>Código do aplicativo autenticador</span>
             <input
               className="num"
+              id="entrar-codigo"
+              name="codigo"
               inputMode="numeric"
               autoComplete="one-time-code"
               value={codigo}
@@ -166,7 +168,7 @@ function TelaEsqueci({ emailInicial, voltar }: { emailInicial: string; voltar: (
       <form className="acesso__form" onSubmit={enviar}>
         <label className="campo">
           <span>E-mail</span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          <input type="email" id="esqueci-email" name="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </label>
         <ErroCaixa erro={erro} />
         <button className="btn btn--primario btn--grande" disabled={ocupado}>
@@ -187,12 +189,12 @@ function CamposSenha(props: { senha: string; setSenha: (s: string) => void; conf
     <>
       <label className={`campo ${curta ? "campo--erro" : ""}`}>
         <span>Senha</span>
-        <input type="password" autoComplete="new-password" value={props.senha} onChange={(e) => props.setSenha(e.target.value)} required minLength={SENHA_MIN} />
+        <input type="password" id="nova-senha" name="nova-senha" autoComplete="new-password" value={props.senha} onChange={(e) => props.setSenha(e.target.value)} required minLength={SENHA_MIN} />
         <small>Pelo menos {SENHA_MIN} caracteres. Uma frase fácil de lembrar funciona bem.</small>
       </label>
       <label className={`campo ${diferente ? "campo--erro" : ""}`}>
         <span>Repita a senha</span>
-        <input type="password" autoComplete="new-password" value={props.confirma} onChange={(e) => props.setConfirma(e.target.value)} required />
+        <input type="password" id="confirmar-senha" name="confirmar-senha" autoComplete="new-password" value={props.confirma} onChange={(e) => props.setConfirma(e.target.value)} required />
         {diferente && <span className="campo__erro">As senhas não conferem.</span>}
       </label>
     </>
@@ -246,7 +248,7 @@ export function TelaPrimeiroAcesso({ sessao }: { sessao: Sessao }) {
         {pedeToken && (
           <label className="campo">
             <span>Código de primeiro acesso</span>
-            <input className="num" value={token} onChange={(e) => setToken(e.target.value.trim())} required autoComplete="off" />
+            <input className="num" id="primeiro-acesso-codigo" name="codigo-primeiro-acesso" value={token} onChange={(e) => setToken(e.target.value.trim())} required autoComplete="off" />
             {porEmail ? (
               <small>Abrindo o link do e-mail, o código já vem preenchido e este campo some.</small>
             ) : (
@@ -259,11 +261,11 @@ export function TelaPrimeiroAcesso({ sessao }: { sessao: Sessao }) {
         )}
         <label className="campo">
           <span>Seu nome</span>
-          <input autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />
+          <input id="primeiro-acesso-nome" name="nome" autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />
         </label>
         <label className="campo">
           <span>E-mail (é o seu login)</span>
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="email" id="primeiro-acesso-email" name="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <CamposSenha senha={senha} setSenha={setSenha} confirma={confirma} setConfirma={setConfirma} />
         <ErroCaixa erro={erro} />
@@ -343,15 +345,15 @@ export function TelaConvite() {
         {!redefinicao && (
           <label className="campo">
             <span>Seu nome</span>
-            <input autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />
+            <input id="convite-nome" name="nome" autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />
           </label>
         )}
-        <input type="email" autoComplete="username" value={info.email} readOnly hidden />
+        <input type="email" id="convite-email" name="email" autoComplete="username" value={info.email} readOnly hidden />
         <CamposSenha senha={senha} setSenha={setSenha} confirma={confirma} setConfirma={setConfirma} />
         {info.pede_codigo && (
           <label className="campo">
             <span>Código do aplicativo autenticador</span>
-            <input className="num" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
+            <input className="num" id="convite-codigo" name="codigo" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
             <small>A verificação em duas etapas continua ativa. Sem o celular, use um código de recuperação ou peça ao administrador para desativá-la.</small>
           </label>
         )}

@@ -19,7 +19,7 @@ import { ImportarClientesXml } from "../components/ImportarClientesXml";
 import { BuscarTributacoesAdn } from "../components/NotasAdn";
 import { SecaoIntegracoes } from "../components/Integracoes";
 import { nomeEmpresa, SecaoEmpresas, useEmpresas } from "../components/Empresas";
-import { Dialogo, ErroCaixa, MensagensSefin, Spinner, useToast } from "../ui";
+import { Dialogo, ErroCaixa, MensagensSefin, SEM_GERENCIADOR_DE_SENHAS, Spinner, useToast } from "../ui";
 import { CartaoCertificado, ZonaArquivo } from "./Onboarding";
 import { AcessoDaEmpresa } from "../components/Procuracao";
 
@@ -219,7 +219,7 @@ function SecaoCertificado({ status }: { status: Status }) {
           <ZonaArquivo aceitar=".pfx,.p12" titulo={arquivo ? arquivo.name : "Escolha o novo certificado"} dica=".pfx ou .p12" onArquivos={(f) => setArquivo(f[0] ?? null)} />
           <label className="campo" style={{ maxWidth: 320 }}>
             <span>Senha do certificado</span>
-            <input type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" value={senha} onChange={(e) => setSenha(e.target.value)} />
+            <input type="password" id="config-senha-certificado" name="senha-certificado" {...SEM_GERENCIADOR_DE_SENHAS} value={senha} onChange={(e) => setSenha(e.target.value)} />
           </label>
           <ErroCaixa erro={erro} titulo="Certificado não aceito" />
           <div style={{ display: "flex", gap: 8 }}>
