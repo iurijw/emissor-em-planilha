@@ -369,6 +369,13 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 - **Enter vai para a direita** (2026-12-02, pedido do Iuri): depois de digitar numa célula, Enter leva à célula da direita
   (na última coluna, à primeira da linha de baixo), como o Tab. A grade move para baixo sozinha; `aoTerminarEdicao`
   (`onFinishedEditing`) troca a seleção no mesmo ciclo. Com faixa selecionada (preencher várias) fica o padrão.
+- **Gerenciadores de senhas** (2026-12-11, issue #134: o Enpass não preenchia o login): todo campo das telas de acesso tem
+  `id` e `name` além do `autocomplete` (`username`, `current-password`, `new-password`, `one-time-code`); trocar a senha
+  e ligar/desligar o 2FA levam o e-mail num campo `username` escondido no mesmo `<form>`; no passo do código do 2FA o
+  e-mail e a senha ficam `readOnly` (não `disabled`). Senhas que não são de login (certificado, chaves do Asaas/Stripe)
+  usam `SEM_GERENCIADOR_DE_SENHAS` (`ui.tsx`). O job `acesso` do CI roda `frontend/scripts/formularios-de-acesso.mjs`:
+  sobe o sistema vazio e confere cada tela no Chromium **completo** (`channel: "chromium"`; o headless-shell não gera os
+  avisos de formulário do Chrome, `Audits.issueAdded`). Campo novo numa tela de acesso → `id`/`name` e uma linha no script.
 - **Desfazer/refazer** (2026-11-02): Ctrl+Z / Ctrl+Y (ou Ctrl+Shift+Z) com o foco na grade, e botões na barra.
   Cada `alterar(fn, rotulo)` guarda a tabela inteira de antes (até 100 passos, por aba; trocar de aba limpa); desfazer
   envia esse estado no `PUT /api/tabela` como qualquer edição. Nome vindo da Receita (`rotulo` null) não entra no

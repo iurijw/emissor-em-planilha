@@ -12,7 +12,7 @@ import {
 } from "../api";
 import { formatarDocumento } from "../format";
 import { ZonaArquivo } from "../pages/Onboarding";
-import { Dialogo, ehEnter, ErroCaixa, Spinner, usePopover, useToast } from "../ui";
+import { Dialogo, ehEnter, ErroCaixa, SEM_GERENCIADOR_DE_SENHAS, Spinner, usePopover, useToast } from "../ui";
 
 /** Nome da empresa desta aba (o curto, se definido; senão o CNPJ). */
 export function nomeEmpresa(status: Status): string {
@@ -816,7 +816,7 @@ function CamposArquivo(props: {
       />
       <label className="campo" style={{ maxWidth: 320 }}>
         <span>Senha do certificado</span>
-        <input type="password" name="senha-certificado" autoComplete="new-password" data-1p-ignore data-lpignore="true" value={props.senha} onChange={(e) => props.setSenha(e.target.value)} />
+        <input type="password" id="empresa-senha-certificado" name="senha-certificado" {...SEM_GERENCIADOR_DE_SENHAS} value={props.senha} onChange={(e) => props.setSenha(e.target.value)} />
       </label>
     </>
   );

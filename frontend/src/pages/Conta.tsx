@@ -29,7 +29,7 @@ export function MinhaConta() {
       {conta.data && (
         <>
           <DoisFatores conta={conta.data} />
-          <TrocarSenha />
+          <TrocarSenha email={conta.data.email} />
           <Aparencia />
           {conta.data.papel === "admin" && urlAssinatura && <Assinatura url={urlAssinatura} />}
         </>
@@ -54,7 +54,7 @@ function Aparencia() {
         <legend className="acesso__dica">Tema da tela neste navegador. As notas em PDF não mudam.</legend>
         {ESQUEMAS.map((e) => (
           <label key={e.valor} className="esquema" data-esquema={e.valor}>
-            <input type="radio" name="esquema" value={e.valor} checked={atual === e.valor} onChange={() => escolherEsquema(e.valor)} />
+            <input type="radio" id={`esquema-${e.valor}`} name="esquema" value={e.valor} checked={atual === e.valor} onChange={() => escolherEsquema(e.valor)} />
             <span className="esquema__amostra" aria-hidden="true">
               <span />
               <span />
@@ -92,7 +92,7 @@ function Assinatura({ url }: { url: string }) {
   );
 }
 
-function TrocarSenha() {
+function TrocarSenha({ email }: { email: string }) {
   const toast = useToast();
   const [atual, setAtual] = useState("");
   const [nova, setNova] = useState("");
@@ -120,18 +120,19 @@ function TrocarSenha() {
     <section className="folha">
       <h2 className="secao-titulo">Senha</h2>
       <form className="acesso__form" onSubmit={enviar}>
+        <input type="email" id="trocar-senha-usuario" name="email" autoComplete="username" value={email} readOnly hidden />
         <label className="campo">
           <span>Senha atual</span>
-          <input type="password" autoComplete="current-password" value={atual} onChange={(e) => setAtual(e.target.value)} required />
+          <input type="password" id="senha-atual" name="senha-atual" autoComplete="current-password" value={atual} onChange={(e) => setAtual(e.target.value)} required />
         </label>
         <label className="campo">
           <span>Nova senha</span>
-          <input type="password" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} required minLength={SENHA_MIN} />
+          <input type="password" id="trocar-nova-senha" name="nova-senha" autoComplete="new-password" value={nova} onChange={(e) => setNova(e.target.value)} required minLength={SENHA_MIN} />
           <small>Pelo menos {SENHA_MIN} caracteres. Os outros navegadores conectados serão desconectados.</small>
         </label>
         <label className={`campo ${confirma && confirma !== nova ? "campo--erro" : ""}`}>
           <span>Repita a nova senha</span>
-          <input type="password" autoComplete="new-password" value={confirma} onChange={(e) => setConfirma(e.target.value)} required />
+          <input type="password" id="trocar-confirmar-senha" name="confirmar-senha" autoComplete="new-password" value={confirma} onChange={(e) => setConfirma(e.target.value)} required />
         </label>
         <ErroCaixa erro={erro} />
         <div>
@@ -209,9 +210,10 @@ function DoisFatores({ conta }: { conta: Conta }) {
               });
             }}
           >
+            <input type="email" id="ativar-2fa-usuario" name="email" autoComplete="username" value={conta.email} readOnly hidden />
             <label className="campo">
               <span>Confirme sua senha</span>
-              <input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required autoFocus />
+              <input type="password" id="ativar-2fa-senha" name="senha" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required autoFocus />
             </label>
             <ErroCaixa erro={erro} />
             <div><button className="btn btn--primario" disabled={ocupado}>{ocupado && <Spinner />} Continuar</button></div>
@@ -244,7 +246,7 @@ function DoisFatores({ conta }: { conta: Conta }) {
             </p>
             <label className="campo">
               <span>Código de 6 dígitos que apareceu no aplicativo</span>
-              <input className="num" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required autoFocus />
+              <input className="num" id="ativar-2fa-codigo" name="codigo" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required autoFocus />
             </label>
             <ErroCaixa erro={erro} />
             <div><button className="btn btn--primario" disabled={ocupado}>{ocupado && <Spinner />} Ativar</button></div>
@@ -287,13 +289,14 @@ function DoisFatores({ conta }: { conta: Conta }) {
               });
             }}
           >
+            <input type="email" id="desligar-2fa-usuario" name="email" autoComplete="username" value={conta.email} readOnly hidden />
             <label className="campo">
               <span>Senha</span>
-              <input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required autoFocus />
+              <input type="password" id="desligar-2fa-senha" name="senha" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required autoFocus />
             </label>
             <label className="campo">
               <span>Código do aplicativo (ou de recuperação)</span>
-              <input className="num" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
+              <input className="num" id="desligar-2fa-codigo" name="codigo" inputMode="numeric" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} required />
             </label>
             <ErroCaixa erro={erro} />
             <div><button className="btn btn--perigo" disabled={ocupado}>{ocupado && <Spinner />} Desativar</button></div>

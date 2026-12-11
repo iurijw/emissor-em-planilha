@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { api, type AcessoEmpresa, type CertificadoInfo, type Cliente, type Fiscal, type Linha, type Status } from "../api";
 import { CamposEmpresa, CamposTributacao } from "../components/FiscalForm";
 import { formatarDocumento, moeda } from "../format";
-import { ehEnter, ErroCaixa, Logo, Spinner } from "../ui";
+import { ehEnter, ErroCaixa, Logo, SEM_GERENCIADOR_DE_SENHAS, Spinner } from "../ui";
 import { nomeEmpresa, SairDaEmpresaNova } from "../components/Empresas";
 import { LinkSuporte } from "../components/Suporte";
 import { acessoCompleto, acessoSugerido, donoDoCertificado, EscolhaAcesso } from "../components/Procuracao";
@@ -252,10 +252,10 @@ export function Onboarding({ status }: { status: Status }) {
                     <span>Senha do certificado</span>
                     <input
                       type="password"
+                      id="onboarding-senha-certificado"
+                      name="senha-certificado"
                       value={senha}
-                      autoComplete="new-password"
-                      data-1p-ignore
-                      data-lpignore="true"
+                      {...SEM_GERENCIADOR_DE_SENHAS}
                       onChange={(e) => setSenha(e.target.value)}
                       onKeyDown={(e) => ehEnter(e) && enviarCertificado()}
                     />
