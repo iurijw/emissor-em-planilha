@@ -61,6 +61,15 @@ class SefinError(Exception):
         return self.tipo in (TipoErro.INDISPONIVEL, TipoErro.AMBIGUO)
 
     @property
+    def revogacao_nao_conferida(self) -> bool:
+        """E0715 porque a Sefin não conseguiu consultar a revogação do certificado ("OfflineRevocation",
+        "RevocationStatusUnknown"): o certificado está bom e a DPS não foi registrada, então a mesma DPS pode ir de
+        novo. Visto em produção em 11/12/2026 (AC SAFEWEB); a nota seguinte, minutos depois, passou."""
+        return self.tipo is TipoErro.REJEICAO and any(
+            m.codigo == "E0715" and "revocation" in (m.complemento or "").lower() for m in self.mensagens
+        )
+
+    @property
     def indica_duplicidade(self) -> bool:
         texto = " ".join(m.texto().lower() for m in self.mensagens)
         return any(k in texto for k in ("já existe", "ja existe", "duplic", "já foi", "ja foi"))
@@ -131,6 +140,10 @@ _DICAS_CODIGO = {
     "nacional, não da nota: alguns municípios só liberam o MEI e o Simples Nacional (em São Paulo, por exemplo, quem "
     "está fora do Simples continua emitindo pela Nota Fiscal Paulistana). Nesse caso, pergunte à prefeitura se ela "
     "habilita a empresa no emissor nacional; até lá, a nota não passa.",
+    "E0715": 'Se o complemento fala em "revocation" (OfflineRevocation, RevocationStatusUnknown), o certificado '
+    "está bom: a Sefin não conseguiu consultar na autoridade certificadora se ele foi revogado. É uma falha passageira "
+    "do lado da Sefin; emita de novo em alguns minutos. Senão, confira em Configurações → Certificado digital se o "
+    "certificado está dentro da validade e não foi revogado.",
     "E1235": "A Sefin recusou o XML pelo leiaute (o sistema confere o leiaute antes de enviar, então a Sefin pode "
     "estar usando uma versão diferente). Baixe o arquivo de diagnóstico em Configurações e envie ao suporte.",
     "E0084": "O cadastro nacional (CNC) não tem um estabelecimento deste CNPJ no município emissor. Confira o "

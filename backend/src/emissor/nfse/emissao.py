@@ -75,6 +75,10 @@ def preparar_dps(inp: DpsInput, cert: Certificado) -> tuple[str, bytes]:
     return id_dps, to_bytes(assinada)
 
 
+# Pausa (s) antes de reenviar a DPS recusada com E0715 por falha na consulta da revogação do certificado.
+ESPERA_REVOGACAO = 10.0
+
+
 def recusa_do_pacote(err: SefinError) -> bool:
     """A Sefin recusou a DPS por falha de esquema (E1235): ela está em outro pacote que o enviado (a Produção Restrita
     trocou o indDest de lugar em 26 e 27/11/2026; a produção passa à NT 009 em 01/12/2026, sem cronograma formal).
@@ -115,6 +119,10 @@ def enviar_dps(
                 recuperada = _recuperar(client, id_dps, dps_xml, tentativa)
                 if recuperada:
                     return recuperada
+            if err.revogacao_nao_conferida and tentativa < max_tentativas:
+                # Recusa definitiva (nada registrado), mas passageira: a mesma DPS vai de novo depois de uma pausa.
+                dormir(ESPERA_REVOGACAO * tentativa)
+                continue
             if not err.transitorio or tentativa == max_tentativas:
                 raise
             dormir(espera_base * (2 ** (tentativa - 1)))

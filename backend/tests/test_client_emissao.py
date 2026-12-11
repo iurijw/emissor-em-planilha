@@ -256,6 +256,54 @@ def test_leitura_cortada_sem_alerta_continua_em_duvida(fake, client, certificado
     assert [m for m, _ in fake.chamadas] == ["POST", "GET", "POST"]  # consultou a DPS antes de reenviar
 
 
+def _e0715(complemento):
+    return httpx.Response(
+        400,
+        json={
+            "erros": [
+                {
+                    "Codigo": "E0715",
+                    "Descricao": "Certificado Digital da assinatura inválido.",
+                    "Complemento": complemento,
+                }
+            ]
+        },
+    )
+
+
+REVOGACAO_OFFLINE = (
+    '["{\\"SubjectName\\":\\"CN=EMPRESA FICTICIA:11444777000161\\",\\"Status\\":\\"OfflineRevocation\\",'
+    '\\"StatusInformation\\":\\"The revocation function was unable to check revocation because the revocation '
+    'server was offline.\\"}"]'
+)
+
+
+def test_e0715_por_revogacao_nao_conferida_reenvia_a_mesma_dps(fake, client, certificado, dps_input):
+    pausas = []
+    fake.post = [_e0715(REVOGACAO_OFFLINE), fake.ok_emissao()]
+    r = emitir(client, certificado, dps_input, dormir=pausas.append)
+    assert r.tentativas == 2 and not r.recuperada
+    assert [m for m, _ in fake.chamadas] == ["POST", "POST"]
+    assert pausas == [10.0]
+
+
+def test_e0715_por_revogacao_esgota_as_tentativas_com_dica(fake, client, certificado, dps_input):
+    fake.post = [_e0715(REVOGACAO_OFFLINE)] * 3
+    with pytest.raises(SefinError) as exc:
+        _emitir(client, certificado, dps_input)
+    assert exc.value.revogacao_nao_conferida
+    assert "revocation" in exc.value.mensagens[0].dica
+    assert [m for m, _ in fake.chamadas] == ["POST"] * 3
+
+
+def test_e0715_sem_revogacao_nao_reenvia(fake, client, certificado, dps_input):
+    fake.post = [_e0715("Certificado revogado")]
+    with pytest.raises(SefinError) as exc:
+        _emitir(client, certificado, dps_input)
+    assert not exc.value.revogacao_nao_conferida
+    assert [m for m, _ in fake.chamadas] == ["POST"]
+
+
 def test_mesma_dps_em_todas_as_tentativas(fake, client, certificado, dps_input):
     enviados = []
     original = fake.handler
