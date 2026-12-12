@@ -18,7 +18,7 @@ import {
 } from "@glideapps/glide-data-grid";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, baixar, type Aba, type Cliente, type ColunaTabela, type Linha, type Status } from "../api";
+import { api, ApiError, baixar, type Aba, type Cliente, type ColunaOpcional, type ColunaTabela, type Linha, type Status } from "../api";
 import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, parseValor, soDocumento, STATUS_ROTULO } from "../format";
 import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../components/Abas";
 import { EditorNomeCliente } from "../components/EditorNomeCliente";
@@ -99,8 +99,9 @@ const MONO = "'Martian Mono Variable', Consolas, monospace";
 
 // Colunas do imóvel (só na aba com tributação de locação, 99.03): "loc:<chave>", depois das de sempre.
 type LocId = `loc:${string}`;
-// Colunas opcionais (escondidas por padrão; o botão "Colunas" liga): entram antes de "Última emissão".
-type OptId = "info_adicional" | "competencia";
+// Colunas opcionais (escondidas por padrão; o botão "Colunas" liga): entram antes de "Última emissão" até o usuário
+// arrastá-las para outro lugar.
+type OptId = ColunaOpcional;
 type ColId = ColunaTabela | LocId | OptId;
 type Coluna = GridColumn & { id: ColId };
 const ehLoc = (id: ColId): id is LocId => id.startsWith("loc:");
@@ -131,7 +132,8 @@ const COLUNAS_OPCIONAIS: (Coluna & { id: OptId; explicacao: string })[] = [
 const ehOpt = (id: ColId): id is OptId => id === "info_adicional" || id === "competencia";
 const EDITAVEIS: ColId[] = ["nome", "documento", "valor", "descricao", "info_adicional", "competencia"];
 const editavel = (id: ColId) => ehLoc(id) || EDITAVEIS.includes(id);
-const POR_ID = new Map(COLUNAS_PADRAO.map((c) => [c.id, c]));
+const POR_ID = new Map<ColId, Coluna>(COLUNAS_PADRAO.map((c) => [c.id, c]));
+type OrdemId = ColunaTabela | OptId;
 
 // Mesmas chaves e títulos das colunas da planilha (emissor/nfse/locacao.py, CAMPOS).
 const COLUNAS_LOCACAO: { chave: string; title: string; width: number; numero?: boolean; obrigatorio?: boolean; exemplo: [string, string] }[] = [
@@ -177,9 +179,21 @@ const mesmaLocacao = (a: Linha, b: Linha) => {
 };
 
 /** Colunas na ordem salva pelo usuário (lista incompleta ou com coluna desconhecida = ordem de fábrica). */
-function colunasNaOrdem(ordem: ColunaTabela[] | undefined): Coluna[] {
-  if (!ordem || ordem.length !== COLUNAS_PADRAO.length || !ordem.every((id) => POR_ID.has(id))) return COLUNAS_PADRAO;
-  return ordem.map((id) => POR_ID.get(id)!);
+// Ordem completa das colunas de sempre e das opcionais (mesmo escondidas, para guardar o lugar delas). Lista salva
+// incompleta ou de outra versão vale a de fábrica; opcional que o usuário nunca arrastou entra antes de "Última
+// emissão" quando ela é a última (a ordem de fábrica), senão no fim.
+function ordemCompleta(salva: OrdemId[] | undefined): OrdemId[] {
+  const base = COLUNAS_PADRAO.map((c) => c.id as ColunaTabela);
+  const valida =
+    !!salva &&
+    new Set(salva).size === salva.length &&
+    salva.every((id) => POR_ID.has(id) || ehOpt(id)) &&
+    base.every((id) => salva.includes(id));
+  const ordem: OrdemId[] = valida ? [...salva] : base;
+  const faltam = COLUNAS_OPCIONAIS.map((c) => c.id).filter((id) => !ordem.includes(id));
+  const fim = ordem.at(-1) === "situacao" ? ordem.length - 1 : ordem.length;
+  ordem.splice(fim, 0, ...faltam);
+  return ordem;
 }
 
 function aplicarValor(ln: LinhaLocal, col: ColId, texto: string): LinhaLocal {
@@ -342,7 +356,9 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados.c_trib_nac
     : tributacoesQ.data?.padrao?.c_trib_nac;
   const abaDeLocacao = !!servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao));
-  const BASE = useMemo(() => colunasNaOrdem(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
+  const ORDEM = useMemo(() => ordemCompleta(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
+  const ordemColunasRef = useRef(ORDEM);
+  ordemColunasRef.current = ORDEM;
   // As colunas do imóvel entram antes de "Última emissão" quando ela é a última (a ordem de fábrica); senão, no fim.
   // Larguras: as que o usuário arrastou (nas preferências) e, enquanto arrasta, a da tela antes de salvar.
   const [arrastando, setArrastando] = useState<Record<string, number>>({});
@@ -361,12 +377,13 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [escolhaOpcionais, linhas],
   );
   const COLUNAS = useMemo(() => {
-    const fim = BASE.at(-1)?.id === "situacao" ? BASE.length - 1 : BASE.length;
-    const opc = COLUNAS_OPCIONAIS.filter((c) => opcionaisVisiveis.includes(c.id)).map(({ explicacao: _e, ...c }) => c);
-    const todas = [...BASE.slice(0, fim), ...opc, ...(abaDeLocacao ? COLUNAS_IMOVEL : []), ...BASE.slice(fim)];
+    const opc = new Map<ColId, Coluna>(COLUNAS_OPCIONAIS.map(({ explicacao: _e, ...c }) => [c.id, c]));
+    const base = ORDEM.filter((id) => !ehOpt(id) || opcionaisVisiveis.includes(id)).map((id) => POR_ID.get(id) ?? opc.get(id)!);
+    const fim = base.at(-1)?.id === "situacao" ? base.length - 1 : base.length;
+    const todas = [...base.slice(0, fim), ...(abaDeLocacao ? COLUNAS_IMOVEL : []), ...base.slice(fim)];
     // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
     return todas.map((c) => (larguras[c.id] ? { ...c, width: larguras[c.id], grow: undefined } : c));
-  }, [BASE, abaDeLocacao, larguras, opcionaisVisiveis]);
+  }, [ORDEM, abaDeLocacao, larguras, opcionaisVisiveis]);
   colunasRef.current = COLUNAS;
 
   const clientesQ = useQuery({ queryKey: ["clientes"], queryFn: () => api.get<Cliente[]>("/api/clientes") });
@@ -851,13 +868,15 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const onColumnMoved = useCallback(
     (de: number, para: number) => {
       if (de === para) return;
-      // As colunas do imóvel ficam juntas, na ordem da planilha: só as de sempre mudam de lugar (arrastar uma do
-      // imóvel não muda nada). A ordem salva é só a das de sempre.
+      // As colunas do imóvel ficam juntas, na ordem da planilha: só as de sempre e as opcionais mudam de lugar
+      // (arrastar uma do imóvel não muda nada). A ordem salva é a delas; a opcional escondida fica onde estava.
       const todas = colunasRef.current.map((c) => c.id);
-      if (ehLoc(todas[de]) || ehOpt(todas[de])) return;
+      if (ehLoc(todas[de])) return;
       const [movida] = todas.splice(de, 1);
       todas.splice(para, 0, movida);
-      const ids = todas.filter((id): id is ColunaTabela => !ehLoc(id) && !ehOpt(id));
+      const visiveis = todas.filter((id): id is OrdemId => !ehLoc(id));
+      let i = 0;
+      const ids = ordemColunasRef.current.map((id) => (visiveis.includes(id) ? visiveis[i++] : id));
       setSelecao({ columns: CompactSelection.empty(), rows: CompactSelection.empty() });
       salvarPreferencias({ colunas_tabela: ids }).catch((e) =>
         toast(`A nova ordem das colunas não foi salva: ${e instanceof Error ? e.message : e}`, "erro"),
@@ -919,7 +938,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [cores],
   );
   const ordemDeFabrica =
-    BASE.every((c, i) => c.id === COLUNAS_PADRAO[i].id) && !Object.keys(preferencias.larguras_colunas_tabela ?? {}).length;
+    ordemCompleta(undefined).every((id, i) => ORDEM[i] === id) && !Object.keys(preferencias.larguras_colunas_tabela ?? {}).length;
 
   // ---- seleção e totais ----
   const linhasMarcadas = selecao.rows.toArray().filter((i) => i < linhas.length);

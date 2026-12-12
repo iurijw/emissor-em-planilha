@@ -136,9 +136,11 @@ def _preferencia_valida(chave: str, valor: object) -> object | None:
     if chave == "colunas_tabela":
         if not isinstance(valor, list):
             return None
-        ids = [c for c in valor if isinstance(c, str) and c in COLUNAS_TABELA]
-        # Ordem completa e sem repetição; uma lista incompleta (versão antiga da tela) é descartada.
-        return ids if sorted(ids) == sorted(COLUNAS_TABELA) else None
+        ids = [c for c in valor if isinstance(c, str) and c in COLUNAS_TABELA + COLUNAS_OPCIONAIS_TABELA]
+        # Todas as de sempre, sem repetição, e as opcionais que o usuário já arrastou (as outras ficam no lugar de
+        # fábrica); uma lista incompleta (versão antiga da tela) é descartada.
+        completa = len(set(ids)) == len(ids) and all(c in ids for c in COLUNAS_TABELA)
+        return ids if completa else None
     if chave == "colunas_opcionais_tabela":
         # {coluna opcional: mostrar?}; sem a chave, a coluna aparece só quando alguma linha a usa.
         if not isinstance(valor, dict):

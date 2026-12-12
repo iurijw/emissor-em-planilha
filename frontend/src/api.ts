@@ -218,16 +218,17 @@ export interface Sessao {
 }
 
 export type ColunaTabela = "nome" | "documento" | "valor" | "descricao" | "situacao";
+export type ColunaOpcional = "info_adicional" | "competencia";
 
 export interface Preferencias {
   /** "Não mostrar de novo" no aviso da verificação em duas etapas. */
   aviso_2fa_dispensado?: boolean;
-  /** Ordem das colunas da tabela de notas (arrastando o título). */
-  colunas_tabela?: ColunaTabela[];
+  /** Ordem das colunas da tabela de notas (arrastando o título); as opcionais só depois de arrastadas uma vez. */
+  colunas_tabela?: (ColunaTabela | ColunaOpcional)[];
   /** Largura (px) de cada coluna da tabela que o usuário arrastou; `null` volta às de fábrica. */
   larguras_colunas_tabela?: Record<string, number> | null;
   /** Colunas opcionais da tabela marcadas (true) ou desmarcadas (false); sem a chave, aparece só se alguma linha usa. */
-  colunas_opcionais_tabela?: Partial<Record<"info_adicional" | "competencia", boolean>>;
+  colunas_opcionais_tabela?: Partial<Record<ColunaOpcional, boolean>>;
 }
 
 export interface Usuario {
