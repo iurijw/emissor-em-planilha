@@ -197,6 +197,23 @@ export function parseTSV(texto: string): string[][] {
   return linhas;
 }
 
+/**
+ * Bloco colado sobre uma faixa selecionada maior que ele (como no Excel/Sheets): repete o bloco para cobrir a faixa
+ * quando a altura (ou a largura) da faixa é múltipla da do bloco. Ex.: uma linha copiada e 12 linhas selecionadas →
+ * a linha nas 12; uma célula numa faixa → a faixa inteira. Faixa que não é múltipla recebe o bloco uma vez nessa
+ * direção.
+ */
+export function repetirNaFaixa(bloco: readonly (readonly string[])[], largura: number, altura: number): string[][] {
+  const h = bloco.length;
+  const w = Math.max(0, ...bloco.map((l) => l.length));
+  if (!h || !w) return bloco.map((l) => [...l]);
+  const linhas = altura > h && altura % h === 0 ? altura : h;
+  const colunas = largura > w && largura % w === 0 ? largura : w;
+  return Array.from({ length: linhas }, (_, y) =>
+    Array.from({ length: colunas }, (_, x) => bloco[y % h][x % w] ?? ""),
+  );
+}
+
 
 /** Nome do tomador para mostrar: nota sem tomador (sem nome e sem CNPJ/CPF) aparece como "Sem tomador". */
 export function nomeTomador(e: { tomador_nome: string; tomador_documento: string }): string {

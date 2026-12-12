@@ -365,6 +365,8 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   - A colagem nativa usa `navigator.clipboard.read()`, que só existe em HTTPS/localhost → **quebraria na rede
     local via HTTP**. Colagem própria: `keybindings={{paste:false}}` + listener de `paste` lendo `e.clipboardData`
     (`parseTSV` trata aspas/quebras do Excel). Colar além da última linha cria linhas.
+    Bloco menor que a faixa selecionada é repetido nela quando a altura/largura da faixa é múltipla da do bloco
+    (`repetirNaFaixa` em `format.ts`; uma linha copiada em 12 linhas selecionadas preenche as 12, como no Excel).
   - Canvas: fontes precisam carregar antes do desenho (`document.fonts.ready` → remonta a grade).
 - **Enter vai para a direita** (2026-12-02, pedido do Iuri): depois de digitar numa célula, Enter leva à célula da direita
   (na última coluna, à primeira da linha de baixo), como o Tab. A grade move para baixo sozinha; `aoTerminarEdicao`
