@@ -23,7 +23,8 @@ import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, pa
 import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../components/Abas";
 import { EditorNomeCliente } from "../components/EditorNomeCliente";
 import { NotaAvulsa } from "../components/NotaAvulsa";
-import { BotaoVariaveis } from "../components/Variaveis";
+import { VariaveisDialogo } from "../components/Variaveis";
+import { BarraFerramentas, BotaoBarra, GrupoBarra, MenuBarra, type ItemMenu } from "../components/BarraFerramentas";
 import { TributacaoDaAba } from "../components/TributacaoDaAba";
 import { usePreferencias } from "../preferencias";
 import { AmbChip, Dialogo, ErroCaixa, Gaveta, MensagensSefin, Spinner, StatusChip, useToast } from "../ui";
@@ -317,6 +318,8 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const [fontes, setFontes] = useState(0);
   const [detalhe, setDetalhe] = useState<LinhaLocal | null>(null);
   const [importar, setImportar] = useState(false);
+  const [colunasAberto, setColunasAberto] = useState(false);
+  const [variaveisAberto, setVariaveisAberto] = useState(false);
   const [emitindo, setEmitindo] = useState<{ ids: number[]; loteId?: string } | null>(null);
   const [consultando, setConsultando] = useState<string | null>(null);
   const [ordem, setOrdem] = useState<Ordem | null>(null);
@@ -943,6 +946,22 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   // ---- seleção e totais ----
   const linhasMarcadas = selecao.rows.toArray().filter((i) => i < linhas.length);
   const alvo = linhasMarcadas.length ? linhasMarcadas.map((i) => linhas[i]) : linhas;
+  const exportar = (formato: "xlsx" | "csv") =>
+    baixar(`/api/tabela/exportar?formato=${formato}&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"));
+  const itensExportar: ItemMenu[] = [
+    { icone: "excel", rotulo: "Exportar Excel", detalhe: "arquivo .xlsx", acao: () => exportar("xlsx") },
+    { icone: "texto", rotulo: "Exportar CSV", detalhe: "texto separado por ponto e vírgula", acao: () => exportar("csv") },
+    { icone: "modelo", rotulo: "Baixar modelo em branco", detalhe: "as colunas desta aba, para preencher", acao: () => baixarModelo(abaDeLocacao, opcionaisVisiveis) },
+  ];
+  // Coluna escondida com valor preenchido continua indo para a nota: o botão Colunas avisa com um ponto.
+  const escondidasComValor = COLUNAS_OPCIONAIS.some((c) => !opcionaisVisiveis.includes(c.id) && linhas.some((l) => !!l[c.id]));
+  const acrescentarClientesDaAba = () => {
+    if (!aba) return;
+    const presentes = new Set(linhas.map((l) => l.documento));
+    const novas = aba.clientes.filter((c) => !presentes.has(c.documento));
+    if (!novas.length) return toast("Todos os clientes da aba já estão na tabela.");
+    alterar((a) => [...a, ...novas.map((c) => ({ ...vazia(), nome: c.nome, documento: c.documento }))], "Clientes da aba");
+  };
   const somar = (ls: LinhaLocal[]) => ls.reduce((a, l) => a + (Number(l.valor) > 0 ? Number(l.valor) : 0), 0);
   const total = somar(linhas);
   const totalAlvo = somar(alvo);
@@ -1005,67 +1024,80 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
             <span className="barra__sep" />
           </>
         )}
-        <div className="barra__historico" role="group" aria-label="Histórico de alterações">
-          <button
-            className="btn btn--pequeno btn--icone"
-            disabled={!podeDesfazer}
-            onClick={() => andarPasso("desfazer")}
-            aria-label={proximoDesfazer ? `Desfazer: ${proximoDesfazer}` : "Desfazer"}
-            title={proximoDesfazer ? `Desfazer: ${proximoDesfazer} (Ctrl+Z)` : "Nada para desfazer"}
-          >
-            <IconeHistorico />
-          </button>
-          <button
-            className="btn btn--pequeno btn--icone"
-            disabled={!podeRefazer}
-            onClick={() => andarPasso("refazer")}
-            aria-label={proximoRefazer ? `Refazer: ${proximoRefazer}` : "Refazer"}
-            title={proximoRefazer ? `Refazer: ${proximoRefazer} (Ctrl+Y)` : "Nada para refazer"}
-          >
-            <IconeHistorico refazer />
-          </button>
-        </div>
-        <button className="btn btn--pequeno" onClick={() => alterar((a) => [...a, vazia()], "Nova linha")}>
-          + Linha
-        </button>
-        <button className="btn btn--pequeno" disabled={!linhasMarcadas.length} onClick={() => onDelete(selecao)}>
-          Excluir {linhasMarcadas.length || ""} linha(s)
-        </button>
-        <span className="barra__sep" />
-        <button className="btn btn--pequeno" onClick={() => setImportar(true)}>
-          Importar planilha
-        </button>
-        <button className="btn btn--pequeno" onClick={() => baixar(`/api/tabela/exportar?formato=xlsx&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"))}>
-          Exportar Excel
-        </button>
-        <button className="btn btn--pequeno btn--fantasma" onClick={() => baixar(`/api/tabela/exportar?formato=csv&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"))}>
-          CSV
-        </button>
-        <span className="barra__sep" />
-        <BotaoColunas
-          visiveis={opcionaisVisiveis}
-          linhas={linhas}
-          mudar={(id, mostrar) =>
-            salvarPreferencias({ colunas_opcionais_tabela: { ...(escolhaOpcionais ?? {}), [id]: mostrar } }).catch((e) =>
-              toast(`A escolha das colunas não foi salva: ${e instanceof Error ? e.message : e}`, "erro"),
-            )
-          }
-        />
-        <BotaoVariaveis />
-        {aba && aba.clientes.length > 0 && (
-          <button
-            className="btn btn--pequeno btn--fantasma"
-            title="Acrescenta uma linha para cada cliente da aba que ainda não está na tabela"
-            onClick={() => {
-              const presentes = new Set(linhas.map((l) => l.documento));
-              const novas = aba.clientes.filter((c) => !presentes.has(c.documento));
-              if (!novas.length) return toast("Todos os clientes da aba já estão na tabela.");
-              alterar((a) => [...a, ...novas.map((c) => ({ ...vazia(), nome: c.nome, documento: c.documento }))], "Clientes da aba");
-            }}
-          >
-            + Clientes da aba
-          </button>
-        )}
+        <BarraFerramentas rotulo="Ações da tabela">
+          <GrupoBarra rotulo="Histórico de alterações">
+            <BotaoBarra
+              icone="desfazer"
+              rotulo={proximoDesfazer ? `Desfazer: ${proximoDesfazer}` : "Desfazer"}
+              dica={proximoDesfazer ? `Desfazer: ${proximoDesfazer} (Ctrl+Z)` : "Nada para desfazer"}
+              desativado={!podeDesfazer}
+              onClick={() => andarPasso("desfazer")}
+            />
+            <BotaoBarra
+              icone="refazer"
+              rotulo={proximoRefazer ? `Refazer: ${proximoRefazer}` : "Refazer"}
+              dica={proximoRefazer ? `Refazer: ${proximoRefazer} (Ctrl+Y)` : "Nada para refazer"}
+              desativado={!podeRefazer}
+              onClick={() => andarPasso("refazer")}
+            />
+          </GrupoBarra>
+          <GrupoBarra rotulo="Linhas">
+            <BotaoBarra icone="mais" texto="Nova linha" onClick={() => alterar((a) => [...a, vazia()], "Nova linha")} />
+            {linhasMarcadas.length ? (
+              <BotaoBarra
+                icone="lixeira"
+                perigo
+                texto="Excluir"
+                rotulo={`Excluir ${linhasMarcadas.length} linha(s)`}
+                dica={`Excluir ${linhasMarcadas.length} linha(s) marcada(s) (Delete)`}
+                onClick={() => onDelete(selecao)}
+              >
+                <span className="num barra-ferr__contador" aria-hidden="true">
+                  {linhasMarcadas.length}
+                </span>
+              </BotaoBarra>
+            ) : (
+              <BotaoBarra icone="lixeira" rotulo="Excluir linhas" dica="Marque linhas pelo número à esquerda para excluir" desativado onClick={() => {}} />
+            )}
+            {aba && aba.clientes.length > 0 && (
+              <BotaoBarra
+                icone="pessoas"
+                texto="Clientes da aba"
+                dica="Acrescenta uma linha para cada cliente da aba que ainda não está na tabela"
+                onClick={acrescentarClientesDaAba}
+              />
+            )}
+          </GrupoBarra>
+          <GrupoBarra rotulo="Planilha" className="barra-ferr__secundario">
+            <BotaoBarra icone="importar" texto="Importar" dica="Importar planilha (Excel ou CSV)" onClick={() => setImportar(true)} />
+            <MenuBarra id="menu-exportar" icone="exportar" texto="Exportar" rotulo="Exportar a tabela" itens={itensExportar} />
+          </GrupoBarra>
+          <GrupoBarra rotulo="Exibição" className="barra-ferr__secundario">
+            <BotaoBarra
+              icone="colunas"
+              texto="Colunas"
+              dica={escondidasComValor ? "Há colunas escondidas com valores que vão para as notas" : "Mostrar ou esconder colunas"}
+              onClick={() => setColunasAberto(true)}
+            >
+              {escondidasComValor && <span className="barra-ferr__ponto" aria-label="há coluna escondida com valor" />}
+            </BotaoBarra>
+            <BotaoBarra icone="chaves" texto="Variáveis" dica="Variáveis na descrição ({mes}, {ano}...)" onClick={() => setVariaveisAberto(true)} />
+          </GrupoBarra>
+          <MenuBarra
+            id="menu-mais"
+            icone="menu"
+            rotulo="Mais ações"
+            className="barra-ferr__mais"
+            direita
+            itens={[
+              { icone: "importar", rotulo: "Importar planilha", acao: () => setImportar(true) },
+              ...itensExportar,
+              "separador",
+              { icone: "colunas", rotulo: "Colunas", detalhe: escondidasComValor ? "há coluna escondida com valor" : undefined, acao: () => setColunasAberto(true) },
+              { icone: "chaves", rotulo: "Variáveis na descrição", acao: () => setVariaveisAberto(true) },
+            ]}
+          />
+        </BarraFerramentas>
         <div className="barra__resumo">
           {avisoPasso && <span className="barra__passo">{avisoPasso}</span>}
           {consultando && (
@@ -1166,6 +1198,19 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         )}
       </p>
 
+      {colunasAberto && (
+        <DialogoColunas
+          visiveis={opcionaisVisiveis}
+          linhas={linhas}
+          fechar={() => setColunasAberto(false)}
+          mudar={(id, mostrar) =>
+            salvarPreferencias({ colunas_opcionais_tabela: { ...(escolhaOpcionais ?? {}), [id]: mostrar } }).catch((e) =>
+              toast(`A escolha das colunas não foi salva: ${e instanceof Error ? e.message : e}`, "erro"),
+            )
+          }
+        />
+      )}
+      {variaveisAberto && <VariaveisDialogo fechar={() => setVariaveisAberto(false)} />}
       {importar && (
         <Importar
           abaId={abaId}
@@ -1233,15 +1278,6 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
 }
 
 // Seta curva de "desfazer"; espelhada para "refazer".
-function IconeHistorico({ refazer = false }: { refazer?: boolean }) {
-  return (
-    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" style={refazer ? { transform: "scaleX(-1)" } : undefined}>
-      <path d="M7.5 4.5 3.5 8.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 8.5h7.5a5 5 0 0 1 0 10H9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function DetalheUltima({ linha }: { linha: LinhaLocal }) {
   const e = linha.ultima_emissao!;
   return (
@@ -1445,54 +1481,41 @@ function Importar({
 }
 
 /** Botão "Colunas": liga e desliga as colunas opcionais (informações adicionais e competência). */
-function BotaoColunas({
+function DialogoColunas({
   visiveis,
   linhas,
   mudar,
+  fechar,
 }: {
   visiveis: OptId[];
   linhas: Linha[];
   mudar: (id: OptId, mostrar: boolean) => void;
+  fechar: () => void;
 }) {
-  const [aberto, setAberto] = useState(false);
-  // Coluna escondida com valor preenchido continua indo para a nota: o botão avisa com um ponto.
-  const escondidasComValor = COLUNAS_OPCIONAIS.filter((c) => !visiveis.includes(c.id) && linhas.some((l) => !!l[c.id]));
   return (
-    <>
-      <button
-        type="button"
-        className="btn btn--pequeno btn--fantasma"
-        onClick={() => setAberto(true)}
-        title={escondidasComValor.length ? "Há colunas escondidas com valores que vão para as notas" : "Mostrar ou esconder colunas"}
-      >
-        Colunas{escondidasComValor.length ? " •" : ""}
-      </button>
-      {aberto && (
-        <Dialogo titulo="Colunas da tabela" fechar={() => setAberto(false)}>
-          <p style={{ marginTop: 0 }}>Nome, CNPJ/CPF, Valor e Descrição aparecem sempre. Estas são opcionais:</p>
-          {COLUNAS_OPCIONAIS.map((c) => {
-            const preenchidas = linhas.filter((l) => !!l[c.id]).length;
-            return (
-              <label key={c.id} className="campo-check" style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 14 }}>
-                <input type="checkbox" checked={visiveis.includes(c.id)} onChange={(e) => mudar(c.id, e.target.checked)} />
-                <span>
-                  <b>{c.title}</b>
-                  {preenchidas > 0 && (
-                    <span className="num" style={{ marginLeft: 8, color: "var(--grafite)" }}>
-                      {preenchidas} linha(s) preenchida(s)
-                    </span>
-                  )}
-                  <br />
-                  <small>{c.explicacao}</small>
+    <Dialogo titulo="Colunas da tabela" fechar={fechar}>
+      <p style={{ marginTop: 0 }}>Nome, CNPJ/CPF, Valor e Descrição aparecem sempre. Estas são opcionais:</p>
+      {COLUNAS_OPCIONAIS.map((c) => {
+        const preenchidas = linhas.filter((l) => !!l[c.id]).length;
+        return (
+          <label key={c.id} className="campo-check" style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 14 }}>
+            <input type="checkbox" checked={visiveis.includes(c.id)} onChange={(e) => mudar(c.id, e.target.checked)} />
+            <span>
+              <b>{c.title}</b>
+              {preenchidas > 0 && (
+                <span className="num" style={{ marginLeft: 8, color: "var(--grafite)" }}>
+                  {preenchidas} linha(s) preenchida(s)
                 </span>
-              </label>
-            );
-          })}
-          <p style={{ marginBottom: 0 }}>
-            <small>Coluna escondida com algo preenchido continua indo para a nota.</small>
-          </p>
-        </Dialogo>
-      )}
-    </>
+              )}
+              <br />
+              <small>{c.explicacao}</small>
+            </span>
+          </label>
+        );
+      })}
+      <p style={{ marginBottom: 0 }}>
+        <small>Coluna escondida com algo preenchido continua indo para a nota.</small>
+      </p>
+    </Dialogo>
   );
 }

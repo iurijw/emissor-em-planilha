@@ -376,6 +376,12 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   usam `SEM_GERENCIADOR_DE_SENHAS` (`ui.tsx`). O job `acesso` do CI roda `frontend/scripts/formularios-de-acesso.mjs`:
   sobe o sistema vazio e confere cada tela no Chromium **completo** (`channel: "chromium"`; o headless-shell não gera os
   avisos de formulário do Chrome, `Audits.issueAdded`). Campo novo numa tela de acesso → `id`/`name` e uma linha no script.
+- **Barra da tabela** (2026-12-12, pedido do Iuri; plano https://claude.ai/artifact/WxgbxUNohxX9U1fG3QZoEV, proposta A):
+  `components/BarraFerramentas.tsx` (`role="toolbar"` com `focusgroup` e reserva de setas em script, grupos com fio,
+  botão desativado com `aria-disabled`, menus em popover) e ícones da Lucide copiados em `components/Icones.tsx` (ISC,
+  sem pacote; ícone novo = copiar o SVG de lucide-static para lá). Excluir é só ícone até haver linha marcada; Exportar
+  é um menu (Excel, CSV, modelo em branco); em ≤ 900 px importar/exportar/colunas/variáveis vão para o menu ⋮.
+  A demonstração da página inicial do site (repositório da hospedagem) ainda mostra a barra antiga.
 - **Desfazer/refazer** (2026-11-02): Ctrl+Z / Ctrl+Y (ou Ctrl+Shift+Z) com o foco na grade, e botões na barra.
   Cada `alterar(fn, rotulo)` guarda a tabela inteira de antes (até 100 passos, por aba; trocar de aba limpa); desfazer
   envia esse estado no `PUT /api/tabela` como qualquer edição. Nome vindo da Receita (`rotulo` null) não entra no
