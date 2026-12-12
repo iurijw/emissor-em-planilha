@@ -57,7 +57,7 @@ export function BotaoVariaveis({ className = "btn btn--pequeno btn--fantasma" }:
   );
 }
 
-function VariaveisDialogo({ fechar }: { fechar: () => void }) {
+export function VariaveisDialogo({ fechar }: { fechar: () => void }) {
   const variaveis = useVariaveis();
   const toast = useToast();
   const exemplo = "Honorários contábeis de {mes_anterior}/{ano_mes_anterior}";
