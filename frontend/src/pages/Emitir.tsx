@@ -19,7 +19,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, baixar, type Aba, type Cliente, type ColunaOpcional, type ColunaTabela, type Linha, type Status } from "../api";
-import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, parseValor, soDocumento, STATUS_ROTULO } from "../format";
+import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, parseValor, repetirNaFaixa, soDocumento, STATUS_ROTULO } from "../format";
 import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../components/Abas";
 import { EditorNomeCliente } from "../components/EditorNomeCliente";
 import { NotaAvulsa } from "../components/NotaAvulsa";
@@ -805,11 +805,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       if (!faixa || !texto) return;
       e.preventDefault();
       const valores = parseTSV(texto);
-      // Um único valor colado sobre uma faixa preenche a faixa inteira (como no Excel).
-      if (valores.length === 1 && valores[0].length === 1 && faixa.width * faixa.height > 1) {
-        const bloco = Array.from({ length: faixa.height }, () => Array(faixa.width).fill(valores[0][0]));
-        colar([faixa.x, faixa.y], bloco);
-      } else colar([faixa.x, faixa.y], valores);
+      colar([faixa.x, faixa.y], repetirNaFaixa(valores, faixa.width, faixa.height));
     };
     window.addEventListener("paste", aoColar, true);
     return () => window.removeEventListener("paste", aoColar, true);
