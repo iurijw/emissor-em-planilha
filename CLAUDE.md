@@ -406,8 +406,9 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   Aplicado: `Dialogo`/`Gaveta` são `<dialog>` nativos com `showModal()` (camada superior, página inerte, Esc e voltar
   fecham, `closedby="any"` + reserva para clique fora; fechar pelo navegador chama `fechar`, e o diálogo reabre se o
   componente continuar montado; foco inicial = `[data-autofocus]` ou o primeiro campo do corpo, porque o `autoFocus`
-  do React acontece com o diálogo ainda fechado); avisos (toasts) num `popover="manual"` que volta para o topo a cada
-  diálogo aberto (`EVENTO_CAMADA`) e anunciados por `ariaNotify`; menus do topo (atualizações e crachá da empresa)
+  do React acontece com o diálogo ainda fechado); avisos (toasts) num `popover="manual"` aberto só enquanto há aviso (com
+  qualquer popover aberto o Enpass some dos campos de login, issue #134) e que volta para o topo a cada diálogo aberto
+  (`EVENTO_CAMADA`) e anunciados por `ariaNotify`; menus do topo (atualizações e crachá da empresa)
   com `popover="auto"` + `popovertarget` (`usePopover`), presos ao botão por anchor positioning ou pelas variáveis
   `--ancora-*` onde ele não existe; erro de campo só com `:user-invalid`, e `aria-invalid` acompanhando
   (`instalarValidacaoAcessivel`; campos com aria-invalid próprio levam `data-aria-invalid-proprio`); `ehEnter` ignora o

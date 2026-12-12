@@ -22,35 +22,48 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (texto: string, tipo: "ok" | "erro" = "ok") => {
       const id = ++seq.current;
       setToasts((t) => [...t, { id, texto, tipo }]);
-      // Leitores de tela: ariaNotify onde existe; nos outros navegadores, a região aria-live abaixo.
+      // Leitores de tela: ariaNotify onde existe; nos outros navegadores, a região aria-live escondida abaixo.
       if (anunciar) (document as Document & { ariaNotify(t: string): void }).ariaNotify(texto);
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tipo === "erro" ? 9000 : 4000);
     },
     [anunciar],
   );
-  // Os avisos ficam num popover manual (camada superior). Cada diálogo que abre entra por cima; reabrir o
-  // popover o põe de novo no topo, para o aviso não ficar escondido atrás do fundo do diálogo.
+  // Os avisos ficam num popover manual (camada superior), aberto só enquanto há aviso: o Enpass não mostra o ícone
+  // nem o menu nos campos de login enquanto houver qualquer popover aberto na página (issue #134). Cada diálogo que
+  // abre entra por cima; reabrir o popover o põe de novo no topo, para o aviso não ficar atrás do fundo do diálogo.
+  const temAviso = toasts.length > 0;
   useEffect(() => {
     const el = caixa.current;
-    if (!el || !("showPopover" in el)) return;
+    if (!temAviso || !el || !("showPopover" in el)) return;
     const subir = () => {
       if (el.matches(":popover-open")) el.hidePopover();
       el.showPopover();
     };
     subir();
     window.addEventListener(EVENTO_CAMADA, subir);
-    return () => window.removeEventListener(EVENTO_CAMADA, subir);
-  }, []);
+    return () => {
+      window.removeEventListener(EVENTO_CAMADA, subir);
+      if (el.matches(":popover-open")) el.hidePopover();
+    };
+  }, [temAviso]);
   return (
     <ToastCtx.Provider value={mostrar}>
       {children}
+      {/* Sem ariaNotify: região aria-live sempre presente (fora do popover, que fica fechado sem aviso), para o
+          texto novo ser anunciado. */}
+      {!anunciar && (
+        <div className="sr-only" aria-live="polite">
+          {toasts.map((t) => (
+            <p key={t.id}>{t.texto}</p>
+          ))}
+        </div>
+      )}
       <div
         ref={caixa}
         className="toasts"
         popover="manual"
         role="region"
         aria-label="Avisos"
-        aria-live={anunciar ? undefined : "polite"}
       >
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.tipo === "erro" ? "toast--erro" : ""}`}>

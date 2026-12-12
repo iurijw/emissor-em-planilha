@@ -88,6 +88,10 @@ async function conferir(pagina, avisos, tela) {
     const n = campos.filter((c) => c.autocomplete === ac).length;
     if (n < minimo) erro(`esperava ${minimo} campo(s) com autocomplete="${ac}", achou ${n}`);
   }
+  const popovers = await pagina.evaluate(() =>
+    [...document.querySelectorAll(":popover-open")].map((el) => el.id || el.className || el.tagName.toLowerCase()),
+  );
+  if (popovers.length) erro(`popover aberto com a tela parada (o Enpass some dos campos): ${popovers.join(", ")}`);
   for (const a of avisos.splice(0)) erro(`aviso do Chrome: ${a}`);
   console.log(`${tela}: ${campos.length} campos conferidos`);
 }
