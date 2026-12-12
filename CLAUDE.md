@@ -611,7 +611,7 @@ Pedido do Iuri (plano https://claude.ai/artifact/M1gKgiAdc2LAmT4X7a7hpp; um clie
   repete a regra na tela. Nota avulsa: `d_compet` em `AvulsaEntrada`/`DadosNota` (campo "Competência", vazio = hoje).
 - Tela: colunas escondidas por padrão, ligadas no botão "Colunas" da barra (`BotaoColunas` em `Emitir.tsx`), por
   usuário em `preferencias.colunas_opcionais_tabela`; sem preferência, aparecem se alguma linha da aba as usa. Ficam
-  depois da Descrição e fora da ordem arrastável. Competência vazia mostra "hoje" em cinza; inválida ou futura, vermelho.
+  depois da Descrição até o usuário arrastá-las (desde 2026-12-12 entram em `colunas_tabela`, que guarda também o lugar da opcional escondida). Competência vazia mostra "hoje" em cinza; inválida ou futura, vermelho.
 - Planilha: a importação reconhece "Competência", "Data de competência", "Informações adicionais/complementares",
   "Observações" (`_SINONIMOS`; data do Excel vira DD/MM/AAAA) e liga as colunas na tela; a exportação inclui as
   colunas usadas por alguma linha ou pedidas em `colunas=`.

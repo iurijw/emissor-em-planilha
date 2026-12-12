@@ -1650,6 +1650,13 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert prefs.json() == {"aviso_2fa_dispensado": True, "colunas_tabela": colunas}
     ok(api.put("/api/auth/preferencias", json={"colunas_tabela": ["nome"]}))  # incompleta: ignorada
     assert ok(api.get("/api/auth/sessao")).json()["preferencias"]["colunas_tabela"] == colunas
+    # As colunas opcionais (competência, informações adicionais) também entram na ordem arrastada.
+    com_opcionais = ["competencia", *colunas[:2], "info_adicional", *colunas[2:]]
+    prefs = ok(api.put("/api/auth/preferencias", json={"colunas_tabela": com_opcionais})).json()
+    assert prefs["colunas_tabela"] == com_opcionais
+    ok(api.put("/api/auth/preferencias", json={"colunas_tabela": [*colunas, "competencia", "competencia"]}))  # repetida
+    assert ok(api.get("/api/auth/sessao")).json()["preferencias"]["colunas_tabela"] == com_opcionais
+    ok(api.put("/api/auth/preferencias", json={"colunas_tabela": colunas}))
     larguras = {"valor": 200, "loc:iptu": 30, "descricao": 5000, "x y": 100, "nome": "largo"}
     prefs = ok(api.put("/api/auth/preferencias", json={"larguras_colunas_tabela": larguras})).json()
     assert prefs["larguras_colunas_tabela"] == {"valor": 200, "loc:iptu": 70, "descricao": 900}
