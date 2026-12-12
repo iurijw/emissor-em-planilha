@@ -7,6 +7,13 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.28.0 (12/12/2026)
+
+- Tabela: barra de botões nova, com ícones; "Exportar" virou um menu com Excel, CSV e modelo em branco.
+- Tabela: as colunas Competência e Informações adicionais também podem ser arrastadas para outra posição.
+- Login: gerenciadores de senhas (Enpass, Bitwarden, 1Password e outros) passam a reconhecer e preencher os campos.
+- Emissão: quando a Sefin não consegue conferir o certificado na hora (E0715), a mesma nota é enviada de novo sozinha.
+
 ## 0.27.1 (10/12/2026)
 
 - Tributações: o sistema avisa antes de emitir quando a prefeitura não tem o código de tributação municipal informado, em vez de a nota ser recusada.
