@@ -247,22 +247,32 @@ def _cadastrar_da_planilha(s, res: tabela_service.ResultadoImportacao) -> int:
     return n
 
 
-def _aba_de_locacao(aba: Aba) -> bool:
+def _aba_de_locacao(aba: Aba) -> str | None:
+    """``"imovel"`` (99.03), ``"moveis"`` (99.04.01) ou None, pela tributação da aba."""
     with sessao() as s:
         base = obter_config(s).config_fiscal()
         try:
             dados = trib_service.tributacao_da_aba(s, aba)[1]
         except trib_service.TributacaoError:
-            return False
+            return None
     c_trib_nac = (dados or {}).get("c_trib_nac") or (base.c_trib_nac if base else None)
-    return codes.eh_locacao(c_trib_nac)
+    if codes.eh_bens_moveis(c_trib_nac):
+        return "moveis"
+    return "imovel" if codes.eh_locacao(c_trib_nac) else None
+
+
+def _locacao_das_linhas(linhas: list[dict]) -> str | None:
+    locs = [ln.get("locacao") for ln in linhas if ln.get("locacao")]
+    if any("ncm" in loc for loc in locs):
+        return "moveis"
+    return "imovel" if locs else None
 
 
 @router.get("/tabela/exportar")
 def exportar_tabela(formato: str = "xlsx", aba_id: int | None = None, colunas: str | None = None) -> Response:
     aba = _aba(aba_id)
     linhas = _listar_linhas(aba.id)
-    locacao = _aba_de_locacao(aba) or any(ln.get("locacao") for ln in linhas)
+    locacao = _aba_de_locacao(aba) or _locacao_das_linhas(linhas)
     # Colunas opcionais só quando alguma linha as usa ou a tela as mostra
     opcionais = [
         c

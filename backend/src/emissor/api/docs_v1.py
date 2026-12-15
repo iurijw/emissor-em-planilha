@@ -336,6 +336,20 @@ PEDIDOS_NOTA: dict[str, dict[str, Any]] = {
             "referencia_externa": "aluguel-301-2026-11",
         },
     },
+    "bens_moveis": {
+        "summary": "Locação de bens móveis (99.04.01)",
+        "description": "A tributação escolhida precisa ser de locação de bens móveis (99.04.01, com IBS/CBS). Vários "
+        "bens na mesma nota: separe com `;`, na mesma ordem.",
+        "value": {
+            "documento": "11.222.333/0001-81",
+            "nome": "Construtora Exemplo Ltda",
+            "valor": "4800,00",
+            "descricao": "Locação de equipamentos de {mes}/{ano}",
+            "tributacao_id": 10,
+            "locacao": {"ncm": "84295219; 84294000", "bem": "Escavadeira; Rolo compactador", "quantidade": "1; 2"},
+            "referencia_externa": "locacao-equip-2026-12",
+        },
+    },
 }
 
 PEDIDO_LOTE = {

@@ -17,7 +17,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from emissor.db import Emissao
-from emissor.nfse import codes
+from emissor.nfse import bens_moveis, codes
 from emissor.nfse.documentos import formatar_documento
 from emissor.nfse.models import RETENCOES_PIS_COFINS, csll_sem_pis_cofins
 from emissor.nfse.xml_reader import NFSeDoc, NfseXmlError
@@ -72,6 +72,8 @@ class LinhaRelatorio:
     # Pesquisa em várias empresas: a empresa emitente de cada nota (colunas no fim da planilha)
     empresa: str = ""
     empresa_cnpj: str = ""
+    # Locação de bens móveis (99.04.01): "NCM x quantidade" de cada bem, separados por "; "
+    bens_moveis: str = ""
 
     @property
     def iss_retido_valor(self) -> Decimal:
@@ -111,7 +113,13 @@ def _linha(e: Emissao, doc: NFSeDoc) -> LinhaRelatorio:
     compet = d("dCompet") or ""  # AAAA-MM-DD
     dh = d("dhEmi") or ""
     c_mun = d("toma/end/endNac/cMun")
+    bens = bens_moveis.de_nfse(doc) or {}
+    bens_txt = "; ".join(
+        f"{bens_moveis.formatar_ncm(n)} x{q}"
+        for n, q in zip(_partes(bens.get("ncm")), _partes(bens.get("quantidade")), strict=False)
+    )
     return LinhaRelatorio(
+        bens_moveis=bens_txt,
         competencia=f"{compet[5:7]}/{compet[:4]}" if len(compet) >= 7 else "",
         numero=doc.numero or "",
         emissao=f"{dh[8:10]}/{dh[5:7]}/{dh[:4]}" if len(dh) >= 10 else "",
@@ -200,6 +208,7 @@ COLUNAS = [
     ("IBS", 13),
     ("CBS", 13),
     ("cClassTrib", 11),
+    ("Bens móveis locados (NCM x quantidade)", 24),
     ("Tributação", 18),
     ("Ambiente", 13),
     ("Chave de acesso", 54),
@@ -239,10 +248,15 @@ def _valores(r: LinhaRelatorio) -> list:
         r.ibs,
         r.cbs,
         r.c_class_trib,
+        r.bens_moveis,
         r.tributacao,
         r.ambiente,
         r.chave,
     ]
+
+
+def _partes(txt: str | None) -> list[str]:
+    return [p.strip() for p in (txt or "").split(";")] if txt else []
 
 
 def _cabecalho(ws, colunas: list[tuple[str, int]]) -> None:

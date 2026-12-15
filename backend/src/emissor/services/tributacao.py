@@ -242,7 +242,8 @@ def coerencia(t: dict[str, Any], base: ConfigFiscal | None = None) -> list[str]:
 
 
 def _coerencia_locacao(t: dict[str, Any]) -> list[str]:
-    """Serviços sem ISSQN (item 99) e locação de imóvel (99.03): ver ``dps_builder.erro_locacao``."""
+    """Serviços sem ISSQN (item 99), locação de imóvel (99.03) e de bens móveis (99.04.01): ver
+    ``dps_builder.erro_locacao``."""
     c_trib_nac = t.get("c_trib_nac")
     erros = []
     if codes.sem_issqn(c_trib_nac) and (t.get("trib_issqn") or "1") != "4":
@@ -252,6 +253,18 @@ def _coerencia_locacao(t: dict[str, Any]) -> list[str]:
         erros.append("A locação de imóvel leva os dados do imóvel no grupo do IBS/CBS: ligue o IBS/CBS.")
     if locacao and t.get("ibscbs") and not (t.get("ibscbs_c_ind_op") or "").startswith("02"):
         erros.append("Na locação de imóvel o indicador da operação é o de operação com imóvel, 020101 (E0902).")
+    moveis = codes.eh_bens_moveis(c_trib_nac)
+    if moveis and not t.get("ibscbs"):
+        erros.append("A locação de bens móveis leva os bens no grupo do IBS/CBS: ligue o IBS/CBS.")
+    if moveis and t.get("ibscbs") and t.get("ibscbs_c_ind_op") not in codes.C_IND_OP_BEM_MOVEL:
+        erros.append(
+            "Na locação de bens móveis o indicador da operação é o de bem móvel: 010101, 010102, 010103 ou 010106."
+        )
+    if not moveis and t.get("ibscbs") and t.get("ibscbs_c_ind_op") in codes.C_IND_OP_BEM_MOVEL:
+        erros.append(
+            f"O indicador {t.get('ibscbs_c_ind_op')} é de bem móvel: o sistema só o usa na locação de bens móveis "
+            "(99.04.01). Escolha outro indicador."
+        )
     if not locacao and t.get("ibscbs") and t.get("ibscbs_c_ind_op") in codes.C_IND_OP_IMOVEL:
         erros.append(
             "O indicador 020101 é de operação com imóvel e exige os dados do imóvel (E0932), que o sistema envia só "

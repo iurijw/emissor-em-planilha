@@ -27,6 +27,7 @@ import {
 } from "./ObraEvento";
 import { EnderecoTomador, enderecoCompleto, enderecoDe, enderecosIguais, enderecoVazio, type Endereco } from "./EnderecoTomador";
 import { BotaoHistorico, HistoricoAvulsa } from "./HistoricoAvulsa";
+import { bensDe, BensMoveisNota, corpoBens, ehBensMoveis, faltaNosBens, type BemMovel } from "./BensMoveis";
 import { corpoLocacao, ehLocacao, faltaNaLocacao, locacaoDe, LocacaoNota, type DadosLocacao } from "./LocacaoImovel";
 
 type Escolha = "padrao" | "propria" | number;
@@ -111,6 +112,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const [evento, setEvento] = useState<DadosEvento>(eventoVazio);
   // Aluguel se repete todo mês: o imóvel da nota copiada vem junto.
   const [locacao, setLocacao] = useState<DadosLocacao>(locacaoDe(n.locacao as Record<string, string> | undefined));
+  const [bens, setBens] = useState<BemMovel[]>(bensDe(n.locacao as Record<string, string> | undefined));
   const [interm, setInterm] = useState<DadosPessoa>(pessoaDaCopia(n.intermediario));
   const [outroDest, setOutroDest] = useState(!!n.destinatario);
   const [dest, setDest] = useState<DadosPessoa>(pessoaDaCopia(n.destinatario));
@@ -205,6 +207,8 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const prestadoFora = (tributacaoDaNota?.c_pais_prestacao ?? null) != null;
   // Locação de imóvel (99.03): a nota leva o imóvel e as parcelas fora da base do IBS/CBS (NT 009).
   const precisaLocacao = ehLocacao(tributacaoDaNota?.c_trib_nac);
+  // Locação de bens móveis (99.04.01): a nota leva o NCM e a quantidade de cada bem (NT 009, E0963).
+  const precisaBens = ehBensMoveis(tributacaoDaNota?.c_trib_nac);
   // ISS retido pelo intermediário, destinatário do IBS/CBS e NFS-e referenciada (tpOper 2/3) vêm de cada nota.
   const precisaInterm = tributacaoDaNota?.tp_ret_issqn === "3";
   const comIbsCbs = !!tributacaoDaNota?.ibscbs;
@@ -233,6 +237,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
     ...(precisaObra && !obraPronta(obra, prestadoFora) ? ["dados da obra"] : []),
     ...(precisaEvento && !eventoPronto(evento, prestadoFora) ? ["dados do evento"] : []),
     ...(precisaLocacao ? faltaNaLocacao(locacao) : []),
+    ...(precisaBens ? faltaNosBens(bens) : []),
     ...(precisaInterm && !pessoaPronta(interm, true) ? ["dados do intermediário"] : []),
     ...(comIbsCbs && outroDest && !pessoaPronta(dest, false) ? ["dados do destinatário"] : []),
     ...(precisaRefs && !(chavesRef.length > 0 && chavesRef.every((c) => /^[0-9A-Z]{50}$/.test(c)))
@@ -312,7 +317,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       tomador_exterior: noExterior ? { ...exterior } : null,
       obra: precisaObra ? corpoObra(obra) : null,
       evento: precisaEvento ? corpoEvento(evento) : null,
-      locacao: precisaLocacao ? corpoLocacao(locacao) : null,
+      locacao: precisaLocacao ? corpoLocacao(locacao) : precisaBens ? corpoBens(bens) : null,
       intermediario: precisaInterm ? corpoPessoa(interm, true) : null,
       destinatario: comIbsCbs && outroDest ? corpoPessoa(dest, false) : null,
       ref_nfse: precisaRefs ? chavesRef : [],
@@ -564,6 +569,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
           {precisaLocacao && (
             <LocacaoNota valor={locacao} onChange={setLocacao} valorNota={valorNum} c_nbs={tributacaoDaNota?.c_nbs} />
           )}
+          {precisaBens && <BensMoveisNota valor={bens} onChange={setBens} />}
           {precisaInterm && (
             <OutraPessoa
               titulo="Intermediário"

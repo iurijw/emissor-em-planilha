@@ -86,12 +86,15 @@ def main() -> None:
             n["c_ind_op"] = n["c_ind_op"] or anterior
             anterior = n["c_ind_op"]
 
-    # Locação de imóveis (99.03, NT 009): ainda fora do Anexo B, mas já no Anexo VIII. Entram com a descrição dele.
+    # Locação de imóveis (99.03) e de bens móveis (99.04.01), NT 009: ainda fora do Anexo B, mas já no Anexo VIII.
+    # Entram com a descrição dele.
     existentes = {s["codigo"] for s in servicos}
+    novos = {3: "Locação, cessão onerosa e arrendamento de bens imóveis", 4: "Locação de bens móveis"}
     for chave, c in correlacao.items():
-        if re.fullmatch(r"99\.03\.\d\d", chave) and chave.replace(".", "") not in existentes:
-            servicos.append({"codigo": chave.replace(".", ""), "descricao": c["descricao"], "subitem": "99.03"})
-            subitens.setdefault((99, 3), "Locação, cessão onerosa e arrendamento de bens imóveis")
+        if re.fullmatch(r"99\.0[34]\.\d\d", chave) and chave.replace(".", "") not in existentes:
+            sub = int(chave[3:5])
+            servicos.append({"codigo": chave.replace(".", ""), "descricao": c["descricao"], "subitem": f"99.{sub:02d}"})
+            subitens.setdefault((99, sub), novos[sub])
     servicos.sort(key=lambda s: s["codigo"])
 
     sem_nbs = 0
@@ -108,7 +111,10 @@ def main() -> None:
     # como o Emissor Nacional, e explica as sugestões do Anexo VIII.
     tabela = json.loads(Path(args.classtrib).read_text(encoding="utf-8"))
     vigentes = {
-        c["CodClassTrib"]: c for cst in tabela for c in cst.get("ClassificacoesTributarias") or [] if not c.get("DthFimVig")
+        c["CodClassTrib"]: c
+        for cst in tabela
+        for c in cst.get("ClassificacoesTributarias") or []
+        if not c.get("DthFimVig")
     }
     usados = {c for s in servicos for c in s["c_class_trib"]}
     faltam = sorted(c for c in usados if c not in vigentes)

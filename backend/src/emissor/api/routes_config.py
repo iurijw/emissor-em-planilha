@@ -23,7 +23,7 @@ from emissor.api.deps import AdminAtual, AdminEmpresa, UsuarioAtual
 from emissor.api.serial import CAMPOS_FISCAIS, cliente_dict, fiscal_dict
 from emissor.db import Aba, Cliente, Emissao, LinhaTabela, Lote, Tributacao, agora, obter_config, sessao
 from emissor.logging_setup import get_context
-from emissor.nfse import codes
+from emissor.nfse import bens_moveis, codes
 from emissor.nfse.client import SefinClient
 from emissor.nfse.constants import SERIE_API_MAX, SERIE_API_MIN, Ambiente
 from emissor.nfse.documentos import cnpj_valido, formatar_documento
@@ -443,6 +443,12 @@ def servicos(q: str = "") -> list[dict[str, Any]]:
     if len(q.strip()) < 2:
         return []
     return codes.buscar_servicos(q)
+
+
+@router.get("/ncm")
+def ncm(q: str = "") -> dict[str, Any]:
+    """Tabela NCM (locação de bens móveis): por código ou palavras da descrição."""
+    return {"itens": bens_moveis.buscar_ncm(q), "fonte": bens_moveis.fonte_ncm()}
 
 
 @router.get("/servicos/{codigo}")

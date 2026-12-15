@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
-from emissor.nfse import codes
+from emissor.nfse import bens_moveis, codes
 
 CEM = Decimal("100")
 CENTAVO = Decimal("0.01")
@@ -85,11 +85,11 @@ def _dec(v) -> Decimal | None:
 
 
 def limpar(d: dict | None) -> dict | None:
-    """Só as chaves conhecidas, como texto sem espaço nas pontas; None se não sobrou nada."""
+    """Só as chaves conhecidas (do imóvel e dos bens móveis), como texto sem espaço nas pontas; None se vazio."""
     if not d:
         return None
     res = {}
-    for k in CAMPOS:
+    for k in (*CAMPOS, *bens_moveis.CAMPOS):
         v = d.get(k)
         if v is None:
             continue
@@ -225,11 +225,12 @@ def de_nfse(d) -> dict | None:
     """Dados do imóvel de uma NFS-e de locação já emitida (``NFSeDoc``), com as chaves de ``CAMPOS``.
 
     Para a próxima nota (onboarding): o vencimento vira só o dia do mês e o valor total só vai com copropriedade
-    menor que 100% (com 100% ele é o próprio valor da nota). Sem o grupo do imóvel, None.
+    menor que 100% (com 100% ele é o próprio valor da nota). Sem o grupo do imóvel, os bens móveis da nota
+    (``bens_moveis.de_nfse``) ou None.
     """
     base = "IBSCBS/imovel"
     if d.el(f"DPS/infDPS/{base}") is None:
-        return None
+        return bens_moveis.de_nfse(d)  # locação de bens móveis (99.04.01): NCM, descrição e quantidade
     unid = f"{base}/gUnidImob"
     loc = {
         "c_mun": d.dps(f"{base}/cMun"),

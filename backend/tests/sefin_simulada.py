@@ -137,6 +137,8 @@ class SefinSimulada:
         self.servicos_nao_administrados: set[tuple[str, str]] = set()
         # CNC sem a inscrição municipal do prestador (Produção Restrita): DPS com prest/IM recusada com E0120
         self.cnc_sem_im = False
+        # NCM que a Sefin simulada diz não existir (E0973), para testar a recusa
+        self.ncm_inexistentes: set[str] = set()
         # pacote da NT 009 que a "Sefin" usa (None = aceita qualquer um): com outro, recusa com o E1235 real
         self.pacote_nt009: str | None = None
         # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
@@ -308,6 +310,25 @@ class SefinSimulada:
                 return self._rejeitar("E0433", "Para locações o valor do serviço deve ser vTotOper x pCopropriedade.")
             if not (t("IBSCBS/cIndOp") or "").startswith("02"):
                 return self._rejeitar("E0902", "O código indicador da operação deve ser qualquer 02XXXX.")
+        # Locação de bens móveis (99.04.01, Anexo VI v1.04.02): grupo bensMoveis obrigatório só nela, NCM existente e
+        # quantidade maior que zero.
+        bens = inf.findall(f"{N}IBSCBS/{N}bensMoveis")
+        if t("serv/cServ/cTribNac") == "990401":
+            if t("valores/trib/tribMun/tribISSQN") != "4":
+                return self._rejeitar("E0532", "O campo que informa sobre a tributação do ISSQN deve ser 4.")
+            if not bens:
+                return self._rejeitar(
+                    "E0963", 'O grupo bensMoveis deve ser informado quando o cTribNac for "99.04.01".'
+                )
+        elif bens:
+            return self._rejeitar(
+                "E0967", "O grupo bensMoveis não deve ser informado para o código de serviço indicado."
+            )
+        for b in bens:
+            if b.findtext(f"{N}cNCMBemMovel") in self.ncm_inexistentes:
+                return self._rejeitar("E0973", "Código NCM do Bem Móvel é inexistente.")
+            if int(b.findtext(f"{N}qtdNCMBemMovel") or 0) <= 0:
+                return self._rejeitar("E0974", "A quantidade de bens móveis deve ser superior a 0 (zero).")
         if (t("valores/trib/tribMun/tribISSQN") == "2") != bool(t("valores/trib/tribMun/tpImunidade")):
             return self._rejeitar(
                 "E0592", "O tipo de imunidade é obrigatório e deve ser informado somente com imunidade."

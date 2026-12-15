@@ -137,6 +137,16 @@ def eh_locacao(c_trib_nac: str | None) -> bool:
     return (c_trib_nac or "")[:4] == SUBITEM_LOCACAO
 
 
+def eh_bens_moveis(c_trib_nac: str | None) -> bool:
+    """Locação de bens móveis (99.04.01 da NT 009)."""
+    return (c_trib_nac or "") == SERVICO_BENS_MOVEIS
+
+
+def tem_dados_locacao(c_trib_nac: str | None) -> bool:
+    """Serviços cuja nota leva os dados da locação (colunas próprias na planilha): imóvel (99.03) ou bens móveis."""
+    return eh_locacao(c_trib_nac) or eh_bens_moveis(c_trib_nac)
+
+
 def sem_issqn(c_trib_nac: str | None) -> bool:
     """Item 99 da lista nacional: operações sem ISSQN, que exigem tribISSQN 4 (E0532)."""
     return (c_trib_nac or "")[:2] == "99"
@@ -231,7 +241,17 @@ C_IND_OP = {
     "100501": "Bens móveis imateriais e direitos, operação onerosa: domicílio do adquirente (tomador)",
     "100601": "Bens móveis imateriais e direitos, operação não onerosa: domicílio do destinatário (tomador)",
     "020101": "Operação com bem imóvel (locação, cessão onerosa, arrendamento): local do imóvel",
+    "010101": "Bem móvel retirado no estabelecimento do locador: estabelecimento do locador",
+    "010102": "Bem móvel retirado fora do estabelecimento do locador: local da retirada",
+    "010103": "Bem móvel entregue no endereço do tomador: endereço da entrega",
+    "010106": "Locação de bem móvel em compra centralizada: domicílio do tomador (matriz)",
 }
+# Locação de bens móveis (99.04.01, NT 009): grupo IBSCBS/bensMoveis (E0963/E0967) e cIndOp de bem móvel material
+# (Anexo VII, art. 11, I da LC 214: a locação entra como fornecimento do bem; Anexo VIII v1.02 sugere estes quatro).
+SERVICO_BENS_MOVEIS = "990401"
+C_IND_OP_BEM_MOVEL = ("010101", "010102", "010103", "010106")
+# Destes, o local é o endereço do tomador (010103, entrega) ou o domicílio dele (010106): a nota precisa do tomador.
+C_IND_OP_BEM_MOVEL_TOMADOR = ("010103", "010106")
 # LC 116, art. 3º, XXIII a XXV: o ISS destes subitens é devido no domicílio do tomador (uma prefeitura por nota);
 # a nota precisa do endereço do tomador (E0234).
 SUBITENS_DOMICILIO_TOMADOR = ("0422", "0423", "0509", "1004", "1501", "1509")
