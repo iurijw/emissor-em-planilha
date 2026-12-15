@@ -661,3 +661,63 @@ def test_exportacao_no_pacote_de_24_11_2026(dps_input, certificado, pacote_20261
     assert c.findtext(f"{N}nDUE") == "26BR0000000011"
     with pytest.raises(DpsBuildError, match="DU-E"):
         build_dps(replace(inp, nota=replace(nota, n_re="123456789012")))
+
+
+def _bens_moveis(dps_input, locacao: dict, **cfg):
+    return _locacao(
+        dps_input,
+        locacao,
+        **(
+            dict(
+                c_trib_nac="990401",
+                c_nbs="111012000",
+                ibscbs_c_ind_op="010101",
+                ibscbs_c_class_trib="000001",
+            )
+            | cfg
+        ),
+    )
+
+
+def test_locacao_de_bens_moveis_na_nt009(dps_input, certificado, monkeypatch):
+    from emissor.nfse import constants
+
+    inp = _bens_moveis(
+        dps_input, {"ncm": "8429.52.19; 84294000", "bem": "Escavadeira hidráulica; ", "quantidade": "1; 2"}
+    )
+    for pacote in constants.LEIAUTES_NT009:  # o grupo é igual nos três pacotes da NT 009
+        monkeypatch.setattr(constants, "LEIAUTE_NT009_HOMOLOGACAO", pacote)
+        _, xml = preparar_dps(inp, certificado)
+        root = etree.fromstring(xml)
+        assert validar_dps(root) == [], pacote
+    inf = root.find(f"{N}infDPS")
+    assert inf.findtext(f"{N}serv/{N}cServ/{N}cTribNac") == "990401"
+    g = inf.find(f"{N}IBSCBS")
+    nomes = [etree.QName(c).localname for c in g]
+    assert nomes.index("bensMoveis") < nomes.index("valores") and "imovel" not in nomes
+    bens = [
+        (b.findtext(f"{N}cNCMBemMovel"), b.findtext(f"{N}xNCMBemMovel"), b.findtext(f"{N}qtdNCMBemMovel"))
+        for b in g.iterfind(f"{N}bensMoveis")
+    ]
+    assert bens[0] == ("84295219", "Escavadeira hidráulica", "1")
+    assert bens[1][0] == "84294000" and "Compactadores" in bens[1][1] and bens[1][2] == "2"  # descrição da NCM
+
+
+def test_locacao_de_bens_moveis_recusada(dps_input):
+    with pytest.raises(DpsBuildError, match="E0963"):
+        build_dps(_bens_moveis(dps_input, {}))
+    with pytest.raises(DpsBuildError, match="E0973"):
+        build_dps(_bens_moveis(dps_input, {"ncm": "99999999"}))
+    with pytest.raises(DpsBuildError, match="E0974"):
+        build_dps(_bens_moveis(dps_input, {"ncm": "84294000", "quantidade": "0"}))
+    with pytest.raises(DpsBuildError, match="ponto e vírgula"):
+        build_dps(_bens_moveis(dps_input, {"ncm": "84294000; 84295219", "quantidade": "1; 2; 3"}))
+    with pytest.raises(DpsBuildError, match="NT 009"):
+        build_dps(replace(_bens_moveis(dps_input, {"ncm": "84294000"}), ambiente=Ambiente.PRODUCAO))
+    with pytest.raises(DpsBuildError, match="bem móvel"):
+        build_dps(_bens_moveis(dps_input, {"ncm": "84294000"}, ibscbs_c_ind_op="100301"))
+    with pytest.raises(DpsBuildError, match="E0532"):
+        build_dps(_bens_moveis(dps_input, {"ncm": "84294000"}, trib_issqn="1"))
+    # cIndOp de bem móvel fora da locação de bens móveis
+    with pytest.raises(DpsBuildError, match="99.04.01"):
+        build_dps(_com_ibscbs(dps_input, ibscbs_c_ind_op="010101", ibscbs_c_class_trib="000001"))

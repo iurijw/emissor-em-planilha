@@ -718,7 +718,32 @@ XSD `v1_01_nt009`, Anexo I da Produção Restrita (2026-10-20, aba RN DPS_NFS-e)
   dia; valor total só com copropriedade < 100%). XMLs de exemplo (fictícios) em `/mnt/project-files/exemplos/locacao/`.
 - DANFSe: a inscrição imobiliária cai para a de `gUnidImob`. `sefin_simulada.py` recusa E0532/E0937/E0433/E0902 e
   calcula a base do IBS/CBS com os ajustes do imóvel.
-- Fora: mais de uma unidade imobiliária por nota, `bensMoveis`, cIndOp 0202xx–0204xx (cessão de direitos, obras).
+- Fora: mais de uma unidade imobiliária por nota, cIndOp 0202xx–0204xx (cessão de direitos, obras).
+
+### Locação de bens móveis (99.04.01, NT 009, 2026-12-15)
+
+Pedido do Iuri (plano https://claude.ai/artifact/CS9MYW7YCckBJTiqNHsUb8); obrigatória a partir de 01/01/2027 (Ato Conjunto
+RFB/CGIBS nº 7/2026). Base: XSD `v1_01_nt009`, `v1_01_nt009_20261124` e `v1_02` (o `v1_01` não tem o grupo), Anexo VI
+v1.04.02 (E0963, E0967, E0973, E0974, E0532), Anexo VIII v1.02 (20 NBS 1.1101.11.00 a 1.1102.90.00, cIndOp 010101/
+010102/010103/010106, cClassTrib 000001) e "Cronograma das releases da NT 009" (release 1: Produção Restrita 20/10/2026,
+Produção 08/12/2026). **Não conferido na Sefin real** (o certificado da instância de testes não emite).
+- **DPS** (`nfse/bens_moveis.py` + `dps_builder._bens_moveis`): `IBSCBS/bensMoveis` depois de `imovel`, um por bem
+  (até 1.000): `cNCMBemMovel` (8 dígitos), `xNCMBemMovel` (até 150; vazio = descrição da tabela NCM) e
+  `qtdNCMBemMovel` (1 a 999, vazio = 1). Só na NT 009 (no `v1_01` a nota é recusada com mensagem).
+- **Tabela NCM** (`data/ncm.json`, 10.516 códigos de 8 dígitos): gerada por `backend/scripts/ncm.py` a partir do JSON
+  da nomenclatura do Siscomex (descrição = posição › subposição › item); `GET /api/ncm?q=` busca por código ou palavras.
+  NCM fora da tabela é recusado localmente (E0973). **Regerar quando a TEC/NCM mudar.**
+- **Regras locais** (`_coerencia_locacao`, `erro_locacao`, `_erros_locacao`): 99.04.01 exige IBS/CBS, `tribISSQN 4` e
+  cIndOp 0101xx (`codes.C_IND_OP_BEM_MOVEL`); cIndOp de bem móvel só com 99.04.01; 010103/010106 exigem tomador.
+  `cAtvSN = 11` para o Simples (release 4, 24/12/2026) ainda não está em nenhum XSD: fica para quando sair.
+- **Dados:** as mesmas chaves `locacao` da nota (`DadosNota.locacao`, `linha_tabela.locacao_json`, `emissao.nota_json`):
+  `ncm`, `bem`, `quantidade`; vários bens vão separados por ";" na mesma ordem nas três (sem migração).
+- **Planilha:** na aba cuja tributação é 99.04.01 a grade mostra "NCM do bem" (obrigatório), "Descrição do bem" e
+  "Quantidade" (`COLUNAS_BENS` em `Emitir.tsx`); importação, exportação e modelo com as mesmas colunas. Planilha das notas:
+  coluna "Bens móveis locados (NCM x quantidade)". **Nota avulsa:** `components/BensMoveis.tsx` (busca do NCM, vários
+  bens). Na tela de tributação, escolher 99.04.01 liga IBS/CBS, põe `tribISSQN 4` e cIndOp 010101. Onboarding: as notas
+  de locação de bens viram linhas com os bens (`locacao.de_nfse`).
+- Fora: o "DANFSe Especial" dos fatos geradores novos (NT 008 v1.03, sem data): o DANFSe continua o padrão.
 
 ### Tributações pelas notas do Ambiente Nacional (2026-12-02)
 
@@ -808,7 +833,7 @@ enviava. Primeira parte (as regras estão em `services/tributacao.py`, `_coerenc
   (1–4) é da tributação e passa a exigir `tpOper` (E0903, `codes.exige_tp_oper(c_trib_nac, tp_ente_gov)`); `tpOper` 2/3
   agora são aceitos e pedem `DadosNota.ref_nfse` (`gRefNFSe`, E0905). Intermediário e NFS-e referenciada são de cada
   nota: aba com `tp_ret_issqn 3` ou `tpOper` 2/3 dá erro ("emita pela nota avulsa"). Ainda fora: tomador/intermediário
-  como emitente (`tpEmit` 2/3), imóvel fora da locação, `bensMoveis` e `cCredPres`.
+  como emitente (`tpEmit` 2/3), imóvel fora da locação e `cCredPres` (`bensMoveis` desde 2026-12-15).
 - **Campos obrigatórios na tela** (pedido do Iuri): classe `campo--obrigatorio` (asterisco vermelho no rótulo; no CEP,
   `campo-cep--obrigatorio`) nos campos sem os quais a Sefin recusa a nota, só quando valem (ex.: tipo de imunidade só com
   imunidade, endereço do tomador só com ISS retido, E0237); `LegendaObrigatorio` explica o asterisco. Na nota avulsa,
@@ -1304,5 +1329,6 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-12-08 | Leiaute 1.02 da NT 009 só como mais um pacote a tentar depois de um E1235 (DPS e cancelamento); padrão de cada ambiente intocado; chave com letras nas posições 46-49 aceita | A produção ainda aceitava a 1.01 em 08/12 e o XSD/endpoints da 1.02 não foram publicados; a Produção Restrita recusaria a 1.01 (relatos e o PR #125 de Ícaro Gaspar) |
 | 2026-12-08 | E0120 na homologação: a mesma DPS reenviada sem a inscrição municipal, sem mudar as configurações | Pedido do Iuri: o cadastro da Produção Restrita é incompleto e a pessoa não devia ter de apagar a inscrição (que a produção pode exigir) |
 | 2026-12-09 | `iniciar.bat` sem `pause` na preparação: tenta de novo sozinho, abre com a página anterior se a nova não sair e registra tudo em `data/logs/iniciar.log`; `popd` antes de cada recomeço | Numa instalação aberta por tarefa agendada (sem janela), o build falhou depois de "Atualizar agora" e o sistema ficou fora do ar sem ninguém ver o erro |
+| 2026-12-15 | Locação de bens móveis (99.04.01) pelo grupo `bensMoveis` da NT 009, com os bens nas mesmas chaves da locação (NCM, descrição e quantidade separados por ";"), tabela NCM local e cIndOp 0101xx | Pedido do Iuri: obrigatória em 01/01/2027; a Produção aceita o release 1 da NT 009 desde 08/12/2026 |
 | 2026-12-10 | Competência e informações adicionais como colunas opcionais da tabela (escondidas por padrão, ligadas pelo usuário ou pela importação) e competência na nota avulsa; competência futura bloqueia, outro mês só avisa; variáveis seguem a competência | Pedido do Iuri: um cliente precisa emitir com outra competência e informações complementares por nota, vindas da planilha |
 | 2026-10-22 | Cada PR (do próprio repositório) publica a imagem `:pr-N` e move a `:dev`, que cada release também move; a instância `teste` da hospedagem segue a `:dev` (canal dev do painel) | Pedido do Iuri: conferir mudanças de tela na instância de testes antes de publicar a release para os clientes |

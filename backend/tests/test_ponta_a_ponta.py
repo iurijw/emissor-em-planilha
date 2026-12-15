@@ -1618,6 +1618,106 @@ def test_locacao_de_imoveis_na_planilha_e_na_avulsa(api, sim, pfx_bytes, nfse_ex
     }
 
 
+def test_locacao_de_bens_moveis_na_planilha_e_na_avulsa(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """Locação de bens móveis (99.04.01, NT 009): planilha (um ou vários bens por linha), nota avulsa e onboarding."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    _regime(api, op_simp_nac="1", reg_ap_trib_sn=None, p_tot_trib_sn=None)
+    assert api.get("/api/servicos/99.04.01").json()["nbs"][0]["c_ind_op"][0] == "010101"
+    assert api.get("/api/ncm", params={"q": "rolos compressores"}).json()["itens"][0]["codigo"] == "84294000"
+    dados = {
+        "c_trib_nac": "990401",
+        "c_trib_mun": None,
+        "c_nbs": "111012000",
+        "trib_issqn": "4",
+        "ibscbs": True,
+        "ibscbs_c_ind_op": "100301",
+        "ibscbs_c_class_trib": "000001",
+        "cst_pis_cofins": "01",
+        "p_aliq_pis": "0,65",
+        "p_aliq_cofins": "3",
+    }
+    r = api.post("/api/tributacoes", json={"nome": "Equipamentos", "dados": dados})
+    assert r.status_code == 400 and "bem móvel" in r.text
+    t = api.post(
+        "/api/tributacoes", json={"nome": "Equipamentos", "dados": dados | {"ibscbs_c_ind_op": "010101"}}
+    ).json()
+    aba = api.post("/api/abas", json={"nome": "Equipamentos", "tributacao_id": t["id"]}).json()
+    bens = {"ncm": "84295219; 8429.40.00", "bem": "Escavadeira; Rolo compactador", "quantidade": "1; 2"}
+    ids = _linhas(
+        api,
+        [
+            {"nome": "X", "documento": TOMADOR_CNPJ, "valor": "4800", "descricao": "Locação {mes}", "locacao": bens},
+            {"nome": "Y", "documento": TOMADOR_CPF, "valor": "900", "descricao": "Locação", "locacao": {}},
+            {"nome": "Z", "documento": TOMADOR_CPF, "valor": "900", "descricao": "Locação", "locacao": {"ncm": "1"}},
+        ],
+        aba["id"],
+    )
+    v = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()["linhas"]
+    assert v[0]["erros"] == []
+    assert any("E0963" in e for e in v[1]["erros"]) and any("8 dígitos" in e for e in v[2]["erros"])
+
+    # Exportar e importar a aba levam as colunas dos bens (e não as do imóvel).
+    xlsx = api.get("/api/tabela/exportar", params={"aba_id": aba["id"]}).content
+    cab = next(load_workbook(io.BytesIO(xlsx)).active.iter_rows(values_only=True))
+    assert "NCM do bem" in cab and "Quantidade" in cab and "CEP do imóvel" not in cab
+    r = api.post(
+        "/api/tabela/importar",
+        params={"aba_id": aba["id"], "modo": "substituir"},
+        files={"arquivo": ("equipamentos.xlsx", xlsx)},
+    )
+    assert r.status_code == 200, r.text
+    linhas = r.json()["linhas"]
+    assert linhas[0]["locacao"] == bens
+
+    lote = _emitir(api, [linhas[0]["id"]])
+    doc = _conferir_nota(api, sim, lote["emissoes"][0], documento=TOMADOR_CNPJ, valor="4800.00")
+    assert doc.dps("serv/cServ/cTribNac") == "990401" and doc.dps("IBSCBS/cIndOp") == "010101"
+    assert doc.dps("IBSCBS/bensMoveis/cNCMBemMovel") == "84295219"
+    assert doc.dps("IBSCBS/bensMoveis/xNCMBemMovel") == "Escavadeira"
+
+    # Nota avulsa: NCM que a Sefin diz não existir é recusada (E0973); a com NCM válido sai.
+    nota = {
+        "nome": "PESSOA FISICA",
+        "documento": TOMADOR_CPF,
+        "valor": "350",
+        "descricao": "Locação de andaimes",
+        "tributacao_id": t["id"],
+        "locacao": {"ncm": "73084000", "bem": "Andaime tubular", "quantidade": "20"},
+    }
+    assert api.post("/api/avulsa/validar", json=nota).json()["linhas"][0]["erros"] == []
+    sim.ncm_inexistentes.add("73084000")
+    r = api.post("/api/avulsa", json=nota)
+    api.worker.processar_lote(r.json()["id"])
+    e = api.get(f"/api/lotes/{r.json()['id']}").json()["emissoes"][0]
+    assert e["status"] == "rejeitada" and "E0973" in str(e)
+    sim.ncm_inexistentes.clear()
+    r = api.post("/api/avulsa", json=nota)
+    api.worker.processar_lote(r.json()["id"])
+    e = api.get(f"/api/lotes/{r.json()['id']}").json()["emissoes"][0]
+    doc = _conferir_nota(api, sim, e, documento=TOMADOR_CPF, valor="350.00")
+    assert doc.dps("IBSCBS/bensMoveis/qtdNCMBemMovel") == "20"
+    assert api.get(f"/api/emissoes/{e['id']}/copia").json()["nota"]["locacao"]["ncm"] == "73084000"
+    assert api.get(f"/api/emissoes/{e['id']}/pdf").status_code == 200
+    wb = load_workbook(io.BytesIO(api.get("/api/emissoes/relatorio").content))
+    notas = list(wb["Notas"].iter_rows(values_only=True))
+    rel = [dict(zip(notas[0], ln, strict=True)) for ln in notas[1:]]
+    assert {r["Bens móveis locados (NCM x quantidade)"] for r in rel if r["Situação"] == "Autorizada"} == {
+        "8429.52.19 x1; 8429.40.00 x2",
+        "7308.40.00 x20",
+    }
+
+    # Onboarding com as notas: a tributação 99.04.01 e os bens de cada nota vêm para a tabela sugerida.
+    xmls = [
+        ("arquivos", (f"{x['id']}.xml", api.get(f"/api/emissoes/{x['id']}/xml").content, "application/xml"))
+        for x in (lote["emissoes"][0], e)
+    ]
+    r = api.post("/api/onboarding/xmls", files=xmls).json()
+    assert r["fiscal"]["c_trib_nac"] == "990401" and r["fiscal"]["ibscbs_c_ind_op"] == "010101"
+    sugeridas = {ln["documento"]: ln["locacao"] for ln in r["linhas_sugeridas"]}
+    assert sugeridas[TOMADOR_CNPJ]["ncm"] == "84295219; 84294000"
+    assert sugeridas[TOMADOR_CPF] == {"ncm": "73084000", "bem": "Andaime tubular", "quantidade": "20"}
+
+
 def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     """Chama cada rota da API pelo menos uma vez num uso completo; rota nova sem teste faz este teste falhar."""
 
@@ -1710,6 +1810,7 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     assert ok(api.get("/api/servicos", params={"q": "contabilidade"})).json()[0]["codigo"] == "171901"
     assert ok(api.get("/api/servicos/17.19.01")).json()["nbs"][0]["codigo"] == "113022100"
     ok(api.get("/api/servicos/999999"), 404)
+    assert ok(api.get("/api/ncm", params={"q": "8429.40"})).json()["itens"][0]["codigo"] == "84294000"
     assert (
         ok(api.post("/api/config/conferir-servico", json={"c_trib_nac": "171901"})).json()["situacao"] == "encontrado"
     )
