@@ -7,6 +7,11 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.29.0 (16/12/2026)
+
+- Tabela: colar uma linha copiada com várias linhas selecionadas preenche todas elas, como no Excel.
+- Integrações: os webhooks e a API dizem de onde veio a nota (aba da tabela, nota avulsa, API ou cobrança).
+
 ## 0.28.0 (12/12/2026)
 
 - Tabela: barra de botões nova, com ícones; "Exportar" virou um menu com Excel, CSV e modelo em branco.
