@@ -221,6 +221,9 @@ class Emissao(SQLModel, table=True):
     empresa_id: int | None = Field(default=None, index=True)
     lote_id: str | None = Field(default=None, index=True)
     linha_id: int | None = Field(default=None, index=True)
+    # Aba da tabela de onde a nota saiu (cópia ao criar o lote; None = nota avulsa, API, conector ou nota antiga)
+    aba_id: int | None = None
+    aba_nome: str | None = None
     ambiente: str
     # pendente | processando | autorizada | rejeitada | erro | nao_enviada | cancelada | substituida
     status: str = Field(default="pendente", index=True)

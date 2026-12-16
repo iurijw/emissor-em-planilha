@@ -536,7 +536,14 @@ def criar_lote(linha_ids: list[int]) -> Lote:
             # Os dados do imóvel vão com a nota (cópia, como a tributação): só nas abas de locação.
             cfg_ln = aplicar_tributacao(cfg.config_fiscal(), dados_trib)
             locacao = ln.locacao() if codes.eh_locacao(cfg_ln.c_trib_nac) else None
-            extras.append({"nota": DadosNota(locacao=locacao, **dados_opcionais(ln))})
+            aba = abas.get(ln.aba_id)
+            extras.append(
+                {
+                    "nota": DadosNota(locacao=locacao, **dados_opcionais(ln)),
+                    "aba_id": aba.id if aba else None,
+                    "aba_nome": aba.nome if aba else None,
+                }
+            )
         lote = _gravar_lote(s, cfg.ambiente, itens, extras=extras)
     worker().enfileirar(lote.id)
     return lote
@@ -663,8 +670,8 @@ def _gravar_lote(
 ) -> Lote:
     """Grava o lote e uma emissão por item ``(linha_id, nome, documento, valor, descricao, trib_nome, trib)``.
 
-    ``extras`` (um por item): ``nota`` (DadosNota), ``referencia_externa`` e ``origem``.
-    A tributação é copiada para a emissão: mudar a tributação depois não altera notas já na fila.
+    ``extras`` (um por item): ``nota`` (DadosNota), ``referencia_externa``, ``origem`` e a aba (``aba_id``,
+    ``aba_nome``). A tributação é copiada para a emissão: mudar a tributação depois não altera notas já na fila.
     """
     lote = Lote(id=uuid.uuid4().hex[:12], ambiente=ambiente, total=len(itens))
     s.add(lote)
@@ -687,6 +694,8 @@ def _gravar_lote(
                 nota_json=trib_service.dumps(dados_nota.para_dict()) if dados_nota and not dados_nota.vazia else None,
                 referencia_externa=extra.get("referencia_externa"),
                 origem=extra.get("origem"),
+                aba_id=extra.get("aba_id"),
+                aba_nome=extra.get("aba_nome"),
             )
         )
     s.commit()

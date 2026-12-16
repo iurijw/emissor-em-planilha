@@ -220,6 +220,18 @@ def reenviar(empresa_id: int, entrega_id: str) -> dict[str, Any]:
 # --- montagem dos eventos ---------------------------------------------------------------------------
 
 
+ORIGENS = ("tabela", "avulsa", "api", "asaas", "stripe", "adn")
+
+
+def origem_tipo(e: Emissao) -> str:
+    """De onde a nota saiu: ``tabela`` (lote da tabela), ``avulsa`` (nota avulsa da tela), ``api``, ``asaas``,
+    ``stripe`` ou ``adn`` (importada do Ambiente Nacional)."""
+    if e.origem:
+        tipo = e.origem.split(":", 1)[0]
+        return tipo if tipo in ORIGENS else e.origem
+    return "tabela" if e.linha_id is not None or e.aba_id is not None else "avulsa"
+
+
 def nota_publica(e: Emissao) -> dict[str, Any]:
     """A nota como a API ``/api/v1`` mostra (também é o ``dados`` dos eventos ``nota.*``)."""
     erro = e.erro()
@@ -242,6 +254,8 @@ def nota_publica(e: Emissao) -> dict[str, Any]:
         "erro": {"resumo": erro.get("resumo"), "mensagens": erro.get("mensagens", [])} if erro else None,
         "alertas": e.alertas(),
         "origem": e.origem or "tela",
+        "origem_tipo": origem_tipo(e),
+        "aba": {"id": e.aba_id, "nome": e.aba_nome} if e.aba_id is not None else None,
         "criado_em": e.criado_em.isoformat() if e.criado_em else None,
         "atualizado_em": e.atualizado_em.isoformat() if e.atualizado_em else None,
     }
