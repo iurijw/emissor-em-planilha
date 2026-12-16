@@ -905,7 +905,10 @@ Plano: https://claude.ai/artifact/XUXxFhdRMq8K9LGgRzVejU. Camada fina e versiona
   thread (`Entregador`, iniciada com o worker) envia: `X-Emissor-Evento`, `X-Emissor-Entrega` (id para deduplicar) e
   `X-Emissor-Assinatura: t=<unix>,v1=HMAC-SHA256(segredo, "<t>.<corpo>")`; segredo `whsec_...` cifrado com a chave
   Fernet. Fora de 2xx: novas tentativas em 1 min, 5 min, 30 min, 2 h, 6 h e 24 h, depois `falhou` (reenviar pela
-  tela). Sem seguir redirecionamento. Na hospedagem só `https` e nunca IP não público (conferido no cadastro e a cada
+  tela). Sem seguir redirecionamento.
+  **Origem da nota** (2026-12-16, issue #142): `nota_publica` traz `origem_tipo` (`tabela`, `avulsa`, `api`, `asaas`,
+  `stripe`, `adn`) e `aba` `{id, nome}` (`emissao.aba_id`/`aba_nome`, copiados em `criar_lote`; nulos nas notas antigas),
+  para quem integra filtrar por aba (ex.: e-mail só das mensalidades). `origem` continua como era. Na hospedagem só `https` e nunca IP não público (conferido no cadastro e a cada
   envio; DNS rebinding entre a conferência e a conexão não é tratado); na instalação própria `http` e rede local
   valem. Entregas antigas (30 dias) são apagadas. "Testar" envia um evento `teste` na hora.
 - **Conector de entrada do Asaas** (`services/conectores.py`, `api/routes_entrada.py`, tabelas `conector_entrada` e

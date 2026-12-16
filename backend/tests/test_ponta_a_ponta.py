@@ -348,6 +348,9 @@ def _fluxo_api_v1(api, sim) -> None:
         assert hmac.compare_digest(v1, esperado)
         assert json_.loads(r.content)["id"] == r.headers["X-Emissor-Entrega"]
         mesmas_chaves(json_.loads(r.content), docs_v1.EVENTO_WEBHOOK)
+        corpo = json_.loads(r.content)
+        if corpo["evento"] == "nota.autorizada":
+            assert (corpo["dados"]["origem_tipo"], corpo["dados"]["aba"]) == ("api", None), corpo["dados"]
     entregas = ok(api.get(f"/api/integracoes/webhooks/{wh['id']}/entregas")).json()
     assert {e["status"] for e in entregas} == {"entregue"}
     ok(api.post(f"/api/integracoes/entregas/{entregas[0]['id']}/reenviar"))
@@ -908,6 +911,20 @@ def test_aba_com_tributacao_e_nota_avulsa(api, sim, pfx_bytes, nfse_exemplo_byte
         doc = _conferir_nota(api, sim, e, documento=TOMADOR_CPF, valor="77.10")
         assert doc.dps("serv/cServ/cTribNac") == c_trib and doc.el("DPS/infDPS/IBSCBS") is None
     assert len(sim.notas) == 3
+
+    # Origem da nota (webhooks e /api/v1): a aba da tabela, copiada ao criar o lote; avulsa sem aba.
+    from emissor.db import Emissao, sessao
+    from emissor.services import webhooks
+
+    assert api.put(f"/api/abas/{aba['id']}", json={"nome": "Renomeada"}).status_code == 200
+    with sessao() as s:
+        publicas = [webhooks.nota_publica(e) for e in s.exec(select(Emissao).order_by(Emissao.id))]
+    assert [(p["origem_tipo"], p["aba"]) for p in publicas] == [
+        ("tabela", {"id": aba["id"], "nome": "Retenção"}),
+        ("avulsa", None),
+        ("avulsa", None),
+    ]
+    assert all(p["origem"] == "tela" for p in publicas)
 
 
 def _regime(api, **campos) -> None:

@@ -108,6 +108,10 @@ def assinatura_valida(corpo: bytes, cabecalho: str, segredo: str) -> bool:
     return hmac.compare_digest(esperado, partes["v1"])
 ```
 
+Para saber de onde a nota saiu, use `dados.origem_tipo` (`tabela`, `avulsa`, `api`, `asaas`, `stripe` ou `adn`) e,
+nas notas da tabela, `dados.aba` (`{"id": 3, "nome": "Mensalidades"}`). Exemplo: mandar o e-mail ao cliente só
+quando `dados.aba.id` for o da aba de mensalidades.
+
 ## Cobranças do Asaas e da Stripe
 
 Em *Configurações → Integrações → Receber cobranças* o administrador liga o Asaas ou a Stripe: cada pagamento
@@ -141,6 +145,8 @@ NOTA_AUTORIZADA: dict[str, Any] = {
     "erro": None,
     "alertas": [],
     "origem": "api:3",
+    "origem_tipo": "api",
+    "aba": None,
     "criado_em": "2026-11-26T09:28:40",
     "atualizado_em": "2026-11-26T09:28:43",
 }
@@ -383,6 +389,11 @@ class ErroNota(BaseModel):
     mensagens: list[MensagemSefin] = Field(description="Cada problema apontado.")
 
 
+class AbaDaNota(BaseModel):
+    id: int = Field(description="Id da aba (não muda se ela for renomeada).")
+    nome: str | None = Field(description="Nome da aba quando a nota entrou na fila.")
+
+
 class Nota(BaseModel):
     """A nota como a API mostra (também é o `dados` dos eventos `nota.*` dos webhooks)."""
 
@@ -410,7 +421,17 @@ class Nota(BaseModel):
     )
     erro: ErroNota | None = Field(description="Motivo, quando `rejeitada` ou `erro`.")
     alertas: list[dict[str, Any]] = Field(description="Alertas que a Sefin devolveu junto da autorização.")
-    origem: str = Field(description="`api:<id do token>`, `asaas:<id>`, `stripe:<id>` ou `tela`.")
+    origem: str = Field(description="`api:<id do token>`, `asaas:<id>`, `stripe:<id>`, `adn` ou `tela`.")
+    origem_tipo: str = Field(
+        description="De onde a nota saiu: `tabela` (emissão em lote pela tabela; a aba vem em `aba`), `avulsa` (nota "
+        "avulsa da tela), `api`, `asaas`, `stripe` ou `adn` (nota emitida fora do emissor e importada do Ambiente "
+        "Nacional). Use com `aba` para, por exemplo, mandar e-mail só das notas de uma aba."
+    )
+    aba: AbaDaNota | None = Field(
+        description="Aba da tabela de onde a nota saiu (só com `origem_tipo` = `tabela`; vazio nas notas emitidas "
+        "antes desta informação existir). O nome é o que a aba tinha quando a nota entrou na fila: para filtrar, "
+        "prefira o `id`."
+    )
     criado_em: str | None = Field(description="Quando a nota entrou na fila.")
     atualizado_em: str | None = Field(description="Última mudança de situação.")
 
