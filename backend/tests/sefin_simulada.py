@@ -139,6 +139,8 @@ class SefinSimulada:
         self.cnc_sem_im = False
         # pacote da NT 009 que a "Sefin" usa (None = aceita qualquer um): com outro, recusa com o E1235 real
         self.pacote_nt009: str | None = None
+        # versão do endpoint da produção chamado por último ("1.01" em /SefinNacional, "1.02" em /v2; None = Restrita)
+        self._endpoint_prod: str | None = None
         # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
         # produção faria se não passasse à NT 009 em 01/12/2026
         self.pacote_producao: str | None = None
@@ -172,6 +174,12 @@ class SefinSimulada:
             return httpx.Response(403, text=HTML_403, headers={"Content-Type": "text/html"})
         tp_amb = "2" if "producaorestrita" in req.url.host else "1"
         if req.url.host.startswith("sefin."):
+            # Produção: a 1.02 tem endpoint próprio (/v2), em convivência com o da 1.01 (gov.br, 17/12/2026); na
+            # Produção Restrita as duas versões vão pelo mesmo.
+            self._endpoint_prod = None
+            if req.url.host == "sefin.nfse.gov.br":
+                self._endpoint_prod = "1.02" if path.startswith("/v2/") else "1.01"
+                path = path.removeprefix("/v2")
             return self._sefin(req, path.removeprefix("/SefinNacional"), cert, tp_amb)
         if req.url.host.startswith("adn."):
             return self._adn_rotas(req, path, tp_amb, cert)
@@ -213,8 +221,18 @@ class SefinSimulada:
         self.rejeicoes.append(corpo)
         return httpx.Response(status, json=corpo)
 
+    def _versao_do_endpoint(self, versao: str | None) -> dict | None:
+        """Na produção, documento de uma versão no endpoint da outra (1.01 em /SefinNacional, 1.02 em /v2): E1235."""
+        if self._endpoint_prod is None or versao == self._endpoint_prod:
+            return None
+        comp = f"The 'versao' attribute is invalid - The value '{versao}' is invalid according to its datatype"
+        return {"erros": [{"Codigo": "E1235", "Descricao": "Falha no esquema XML do DF-e.", "Complemento": comp}]}
+
     def _conferir_pacote(self, dps: bytes) -> httpx.Response | None:
         """E1235 como a Produção Restrita deu em 26/11/2026 (indDest recusado) e em 27/11/2026 (indDest exigido)."""
+        if corpo := self._versao_do_endpoint(etree.fromstring(dps).get("versao")):
+            self.rejeicoes.append(corpo)
+            return httpx.Response(400, json=corpo)
         if self.pacote_nt009 is None:
             return None
         ns = "in namespace 'http://www.sped.fazenda.gov.br/nfse'"
@@ -547,6 +565,8 @@ class SefinSimulada:
             return httpx.Response(400, json=corpo)
 
         versao = etree.fromstring(pedido).get("versao")
+        if self._versao_do_endpoint(versao):
+            return rejeitar("E1235", f"Falha no esquema XML do DF-e. The value '{versao}' is invalid (versao).")
         if self.pacote_nt009 and (self.pacote_nt009 == "v1_02") != (versao == "1.02"):
             return rejeitar("E1235", f"Falha no esquema XML do DF-e. The value '{versao}' is invalid (versao).")
         problema = self._conferir_documento(pedido, cert, "infPedReg", validar_pedido_evento)

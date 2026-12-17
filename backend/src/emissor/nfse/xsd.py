@@ -42,6 +42,9 @@ class XsdErro:
 
 @cache
 def _schema(leiaute: str, nome: str) -> etree.XMLSchema:
+    # O pacote oficial da 1.02 (esquemas-xsd-v1.02-20261208) nomeia os arquivos com a versão: DPS_v1.02.xsd etc.
+    if leiaute == LEIAUTE_V102:
+        nome = nome.replace("_v1.01.", "_v1.02.")
     return etree.XMLSchema(etree.parse(str(XSD_BASE / leiaute / nome)))
 
 

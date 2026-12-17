@@ -1,10 +1,10 @@
-Leiaute 1.02 da NT 009 (Releases 1 a 3, implantados em 08/12/2026 na Producao e na Producao Restrita segundo
-https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-da-nota-tecnica-009-entram-em-producao-em-07-de-dezembro).
-O gov.br ainda nao publicou o pacote XSD da 1.02 nem os enderecos dos "endpoints novos". Ate la, esta pasta e uma
-copia de ../v1_01_nt009_20261124 (a estrutura da NT 009 v1.02 de 23/10/2026: indDest/dest em infDPS, comExt novo,
-condominios) com dois patches locais:
-- TVerNFSe aceita so '1.02' (a DPS e o pedido de evento deste pacote saem com versao="1.02");
-- chave de acesso (TSChaveNFSe, TSIdNFSe, TSIdPedRegEvt, TSIdEvento, TSIdNumEvento) com o codigo aleatorio de 4 caracteres
-  alfanumericos nas posicoes 46-49 (NT 009 v1.02, item 2.17): '[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]'.
-Usado so quando a Sefin recusa a DPS dos outros pacotes com E1235 (pacotes_alternativos em nfse/constants.py).
-Quando o pacote oficial da 1.02 sair, trocar os arquivos desta pasta por ele (mantendo o patch da chave se preciso).
+Leiaute 1.02 da NT 009 (Releases 1 a 3, implantados em 08/12/2026 na Producao e na Producao Restrita).
+Pacote oficial "esquemas-xsd-v1.02-20261208" (biblioteca/documentacao-tecnica/documentacao-atual do gov.br, baixado e
+conferido em 17/12/2026; o "esquemas-xsd-producao-restrita-20261208" da Producao Restrita e identico, byte a byte).
+Arquivos sem alteracao, so com as quebras de linha CRLF trocadas por LF (.gitattributes).
+Em relacao a copia local que esta pasta tinha (pacote de 24/11 com versao 1.02): TCEmitRepres (emitRepres na NFS-e e no
+evento), chave de acesso com o codigo aleatorio de 4 caracteres nas posicoes 46-49 (item 2.17; sem patch local),
+gAjusteBCLocImoveis ate 10 por unidade, IBSCBS/valores/trib opcional e xTpDesconto antes de vDesconto (condominios).
+Na Producao a 1.02 vai pelos endpoints proprios (https://sefin.nfse.gov.br/v2, pagina "APIs - Prod. Restrita e
+Producao"), em convivencia com a 1.01 (https://sefin.nfse.gov.br/SefinNacional); na Producao Restrita, pelo mesmo
+endpoint da 1.01. Ver sefin_url() em nfse/constants.py.

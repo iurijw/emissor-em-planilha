@@ -22,7 +22,7 @@ from lxml import etree
 
 from emissor.config import VER_APLIC
 from emissor.nfse.certificate import Certificado
-from emissor.nfse.client import SefinClient
+from emissor.nfse.client import SefinClient, versao_do_xml
 from emissor.nfse.constants import NS_NFSE, VERSAO_LEIAUTE, Ambiente
 from emissor.nfse.dps_builder import formatar_dh, to_bytes
 from emissor.nfse.errors import MensagemSefin, SefinError, TipoErro, dica_xsd
@@ -202,7 +202,7 @@ def enviar_cancelamento(
             )
             ja_registrado = any((m.codigo or "").upper() in _CODIGOS_JA_REGISTRADO for m in err.mensagens)
             if err.pode_ter_sido_processada or err.indica_duplicidade or ja_registrado:
-                existente = _consultar_cancelamento(client, chave)
+                existente = _consultar_cancelamento(client, chave, versao_do_xml(pedido_xml))
                 if existente:
                     return ResultadoEvento(existente, recuperado=True, tentativas=tentativa)
             if not err.transitorio or tentativa == max_tentativas:
@@ -211,9 +211,9 @@ def enviar_cancelamento(
     raise AssertionError("inalcançável")
 
 
-def _consultar_cancelamento(client: SefinClient, chave: str) -> bytes | None:
+def _consultar_cancelamento(client: SefinClient, chave: str, versao: str | None = None) -> bytes | None:
     try:
-        xml = client.consultar_evento(chave, TIPO_CANCELAMENTO, 1)
+        xml = client.consultar_evento(chave, TIPO_CANCELAMENTO, 1, versao)
     except SefinError as err:
         log.warning("não foi possível consultar o evento de cancelamento: %s", err, extra={"chave": chave})
         return None
