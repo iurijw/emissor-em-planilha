@@ -1258,6 +1258,16 @@ def test_producao_manda_a_102_pelo_endpoint_v2(api, sim, pfx_bytes, nfse_exemplo
     assert f"POST sefin.nfse.gov.br/v2/nfse/{e['chave_acesso']}/eventos" in sim.chamadas
 
 
+def test_pacote_de_partida_da_producao_pela_variavel(monkeypatch):
+    from emissor.nfse.constants import LEIAUTE_NT009, pacote_de_partida_producao
+
+    assert pacote_de_partida_producao() == LEIAUTE_NT009
+    monkeypatch.setenv("EMISSOR_LEIAUTE_PRODUCAO", "v1_02")
+    assert pacote_de_partida_producao() == "v1_02"
+    monkeypatch.setenv("EMISSOR_LEIAUTE_PRODUCAO", "qualquer")
+    assert pacote_de_partida_producao() == LEIAUTE_NT009
+
+
 def test_endpoint_da_sefin_por_versao():
     from emissor.nfse.client import versao_do_xml
     from emissor.nfse.constants import Ambiente

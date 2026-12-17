@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -90,6 +91,18 @@ LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_V102)
 LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR, LEIAUTE_V102)
 # Pacote da produção para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda não tiver trocado).
 LEIAUTE_NT009_PRODUCAO = LEIAUTE_NT009
+
+
+# Teste: ``EMISSOR_LEIAUTE_PRODUCAO`` (uma pasta de ``LEIAUTES_PRODUCAO``) troca o pacote de partida da produção, para
+# conferir um pacote antes de a Sefin exigi-lo (ex.: ``v1_02`` na instância de testes, 17/12/2026). Os outros continuam
+# como alternativa num E1235.
+def pacote_de_partida_producao(padrao: str = LEIAUTE_NT009) -> str:
+    """Pacote de partida da produção: o de ``EMISSOR_LEIAUTE_PRODUCAO``, se for um de ``LEIAUTES_PRODUCAO``."""
+    valor = os.environ.get("EMISSOR_LEIAUTE_PRODUCAO", "")
+    return valor if valor in LEIAUTES_PRODUCAO else padrao
+
+
+LEIAUTE_NT009_PRODUCAO = pacote_de_partida_producao()
 INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo"))
 LEIAUTE_NT009_HOMOLOGACAO = LEIAUTE_NT009_20261124
 

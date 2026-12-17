@@ -78,7 +78,9 @@ recorrentes (escritórios de contabilidade, consultorias, prestadores com cartei
   atributo `versao` da DPS/pedido (`versao_do_xml`) e as consultas da DPS/NFS-e/evento recebem a versão do documento
   enviado. Conferido com GET em 17/12/2026: `/v2` com as mesmas rotas (Swagger `servers: /v2/`; `/v2/dps` também dá E2400
   ao Id com "DPS") e a produção ainda aceitando a 1.01. O ADN continua nos endereços de sempre (o `/v2` do ADN só tem a
-  página de documentação). A ordem dos pacotes não mudou: a 1.02 só depois de um E1235. Teste:
+  página de documentação). A ordem dos pacotes não mudou: a 1.02 só depois de um E1235. O cancelamento sai na versão da
+  própria nota (`_versao_da_nota`: o endpoint da 1.01 recusa a chave com letras, E2406). `EMISSOR_LEIAUTE_PRODUCAO`
+  (`pacote_de_partida_producao`) troca o pacote de partida da produção só para testes (instância `teste`). Teste:
   `test_producao_manda_a_102_pelo_endpoint_v2`.
 - **E0120 na homologação (2026-12-08, pedido do Iuri):** o CNC da Produção Restrita muitas vezes não tem a inscrição
   municipal da empresa e recusa a DPS com `prest/IM` (E0120). Só na homologação, o worker (`_sem_im` em
