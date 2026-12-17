@@ -1248,6 +1248,8 @@ def test_producao_manda_a_102_pelo_endpoint_v2(api, sim, pfx_bytes, nfse_exemplo
     assert all(c == "POST sefin.nfse.gov.br/SefinNacional/nfse" for c in posts[:-1])
     assert etree.fromstring(sim.dps_recebidas[-1]).get("versao") == "1.02"
     assert constants.leiaute(constants.Ambiente.PRODUCAO) == "v1_02"
+    # O servidor reiniciou (pacote de volta ao padrão): o cancelamento segue a versão da nota, não a do pacote.
+    constants.usar_pacote(constants.Ambiente.PRODUCAO, constants.LEIAUTE_NT009)
     sim.chamadas.clear()
     r = api.post(f"/api/emissoes/{e['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor digitado errado"})
     assert r.status_code == 200, r.text
