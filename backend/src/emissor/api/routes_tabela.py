@@ -20,8 +20,9 @@ from emissor.api.serial import cliente_dict, linha_dict
 from emissor.db import Aba, Cliente, Emissao, LinhaTabela, agora, obter_config, sessao
 from emissor.db import obter_cliente as _cliente_db
 from emissor.nfse import codes
+from emissor.nfse.exterior import limpar as limpar_exterior
 from emissor.nfse.locacao import limpar as limpar_locacao
-from emissor.nfse.models import limpar_texto, normalizar_documento, somente_digitos
+from emissor.nfse.models import aplicar_tributacao, limpar_texto, normalizar_documento, somente_digitos
 from emissor.services import clientes as cli_service
 from emissor.services import parametros, regras_prefeitura
 from emissor.services import tabela as tabela_service
@@ -66,6 +67,7 @@ class LinhaEntrada(BaseModel):
     valor_conta: str | None = None  # "=300+23+52": a conta que deu o valor, só para editar de novo
     descricao: str = ""
     locacao: dict[str, str | float | None] | None = None  # só nas abas de locação de imóvel (nfse/locacao.py)
+    exterior: dict[str, str | float | None] | None = None  # tomador no exterior (nfse/exterior.py)
     info_adicional: str | None = None  # coluna opcional: informações complementares da nota (até 2.000)
     competencia: str | None = None  # coluna opcional: competência como digitada (vazia = dia da emissão)
 
@@ -125,6 +127,8 @@ def salvar_tabela(entrada: TabelaEntrada, aba_id: int | None = None) -> dict[str
             ln.descricao = (e.descricao or "").strip()
             locacao = limpar_locacao(e.locacao)
             ln.locacao_json = json.dumps(locacao, ensure_ascii=False) if locacao else None
+            ext = limpar_exterior(e.exterior)
+            ln.exterior_json = json.dumps(ext, ensure_ascii=False) if ext else None
             ln.info_adicional = (e.info_adicional or "").strip()[:4000] or None
             ln.competencia = (e.competencia or "").strip()[:40] or None
             ln.atualizado_em = agora()
@@ -167,6 +171,7 @@ def importar_tabela(
                     valor=li.valor,
                     descricao=li.descricao,
                     locacao_json=json.dumps(li.locacao, ensure_ascii=False) if li.locacao else None,
+                    exterior_json=json.dumps(li.exterior, ensure_ascii=False) if li.exterior else None,
                     info_adicional=li.info_adicional or None,
                     competencia=li.competencia or None,
                 )
@@ -247,15 +252,25 @@ def _cadastrar_da_planilha(s, res: tabela_service.ResultadoImportacao) -> int:
     return n
 
 
-def _aba_de_locacao(aba: Aba) -> bool:
+def _tributacao_da_aba(aba: Aba):
     with sessao() as s:
         base = obter_config(s).config_fiscal()
         try:
             dados = trib_service.tributacao_da_aba(s, aba)[1]
         except trib_service.TributacaoError:
-            return False
-    c_trib_nac = (dados or {}).get("c_trib_nac") or (base.c_trib_nac if base else None)
-    return codes.eh_locacao(c_trib_nac)
+            return None
+    return aplicar_tributacao(base, dados) if base else None
+
+
+def _aba_de_locacao(aba: Aba) -> bool:
+    cfg = _tributacao_da_aba(aba)
+    return cfg is not None and codes.eh_locacao(cfg.c_trib_nac)
+
+
+def _aba_de_exterior(aba: Aba) -> bool:
+    """Tributação de exportação ou de serviço prestado no exterior: cada nota leva o valor na moeda estrangeira."""
+    cfg = _tributacao_da_aba(aba)
+    return cfg is not None and (cfg.trib_issqn == "3" or bool(cfg.c_pais_prestacao))
 
 
 @router.get("/tabela/exportar")
@@ -263,6 +278,7 @@ def exportar_tabela(formato: str = "xlsx", aba_id: int | None = None, colunas: s
     aba = _aba(aba_id)
     linhas = _listar_linhas(aba.id)
     locacao = _aba_de_locacao(aba) or any(ln.get("locacao") for ln in linhas)
+    exterior = _aba_de_exterior(aba) or any(ln.get("exterior") for ln in linhas)
     # Colunas opcionais só quando alguma linha as usa ou a tela as mostra
     opcionais = [
         c
@@ -273,12 +289,12 @@ def exportar_tabela(formato: str = "xlsx", aba_id: int | None = None, colunas: s
     nome = f"notas-a-emitir-{sufixo.strip('-').lower() or 'aba'}-{datetime.now():%Y%m%d}"
     if formato == "csv":
         return Response(
-            tabela_service.exportar_csv(linhas, locacao, opcionais),
+            tabela_service.exportar_csv(linhas, locacao, opcionais, exterior),
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{nome}.csv"'},
         )
     return Response(
-        tabela_service.exportar_xlsx(linhas, locacao, opcionais),
+        tabela_service.exportar_xlsx(linhas, locacao, opcionais, exterior),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nome}.xlsx"'},
     )

@@ -33,6 +33,7 @@ from emissor import empresas
 from emissor.db import Emissao, LinhaTabela, Lote, agora, obter_cliente, obter_config, para_local, sessao
 from emissor.logging_setup import bind_context
 from emissor.nfse import codes, dps_builder
+from emissor.nfse import exterior as ext_tomador
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.certificate import Certificado
 from emissor.nfse.client import SefinClient
@@ -146,7 +147,18 @@ def validar_linhas(
             v.erros.extend(erros_aba.get(aba.id, []))
         cfg_ef = efetiva(aba)
         iss_retido = cfg_ef is not None and cfg_ef.tp_ret_issqn in ("2", "3")
-        nota = (notas or {}).get(ln.id) or DadosNota(locacao=ln.locacao())
+        erros_ext: list[str] = []
+        nota = (notas or {}).get(ln.id)
+        if nota is None:
+            # Linha da tabela: o imóvel e o tomador no exterior vêm das colunas dela.
+            tomador_ext, moeda, erros_ext = ext_tomador.da_linha(ln.exterior(), ln.nome)
+            nota = DadosNota(locacao=ln.locacao(), tomador_exterior=tomador_ext, v_serv_moeda=moeda)
+            v.erros.extend(erros_ext)
+            if tomador_ext is not None and (ln.documento or "").strip():
+                v.erros.append(
+                    "Linha com CNPJ/CPF e com dados do tomador no exterior: para tomador no exterior, deixe o CNPJ/CPF "
+                    "vazio (o NIF vai na coluna própria); para tomador no Brasil, apague as colunas do exterior."
+                )
         exterior = nota.tomador()
         doc = "" if exterior else normalizar_documento(ln.documento) or ""
         cli = obter_cliente(s, doc) if doc else None
@@ -162,7 +174,10 @@ def validar_linhas(
             if not nota.sem_tomador:
                 v.avisos.append("Sem CNPJ/CPF e sem nome: a nota sai sem tomador.")
         elif exterior is not None:
-            v.erros.extend(_erros_tomador_exterior(exterior))
+            erros_t = _erros_tomador_exterior(exterior)
+            if any(e.startswith("País do tomador") for e in erros_ext):
+                erros_t = [e for e in erros_t if not e.startswith("País do tomador")]  # a leitura já explicou
+            v.erros.extend(erros_t)
         elif not doc:
             v.erros.append(
                 "CNPJ/CPF não informado."
@@ -173,20 +188,26 @@ def validar_linhas(
         if not sem_tomador and not exterior and not (ln.nome or "").strip() and not (cli and cli.nome):
             v.erros.append("Nome da empresa não informado.")
         if cfg_ef is not None and exige_comext(cfg_ef, exterior is not None):
-            if ln.aba_id is not None:
+            na_tabela = ln.aba_id is not None
+            faltam = [rotulo for campo, rotulo in trib_service._ROTULOS_COMEX.items() if not getattr(cfg_ef, campo)]
+            if faltam:
                 v.erros.append(
-                    "A tributação desta aba é de exportação ou de serviço prestado no exterior: a nota precisa do "
-                    "valor na moeda estrangeira. Emita pela nota avulsa."
-                )
-            else:
-                faltam = [rotulo for campo, rotulo in trib_service._ROTULOS_COMEX.items() if not getattr(cfg_ef, campo)]
-                if faltam:
-                    v.erros.append(
-                        "Operação com o exterior: a tributação precisa dos dados de comércio exterior (E0330). "
-                        f"Falta: {', '.join(faltam)}. Use “Só para esta nota” ou uma tributação de exportação."
+                    "Operação com o exterior: a tributação precisa dos dados de comércio exterior (E0330). "
+                    f"Falta: {', '.join(faltam)}. "
+                    + (
+                        "Use nesta aba uma tributação de exportação (Configurações → Tributações), que tem a parte "
+                        "de comércio exterior."
+                        if na_tabela
+                        else "Use “Só para esta nota” ou uma tributação de exportação."
                     )
-                if not nota.v_serv_moeda or nota.v_serv_moeda <= 0:
-                    v.erros.append("Operação com o exterior: informe o valor do serviço na moeda estrangeira.")
+                )
+            if (not nota.v_serv_moeda or nota.v_serv_moeda <= 0) and not any(
+                "moeda estrangeira" in e for e in erros_ext
+            ):
+                v.erros.append(
+                    "Operação com o exterior: informe o valor do serviço na moeda estrangeira"
+                    + (" (coluna “Valor na moeda estrangeira”)." if na_tabela else ".")
+                )
         valor = _valor(ln.valor)
         if valor is None:
             v.erros.append(f"Valor inválido ou zerado: {ln.valor!r}.")
@@ -536,10 +557,18 @@ def criar_lote(linha_ids: list[int]) -> Lote:
             # Os dados do imóvel vão com a nota (cópia, como a tributação): só nas abas de locação.
             cfg_ln = aplicar_tributacao(cfg.config_fiscal(), dados_trib)
             locacao = ln.locacao() if codes.eh_locacao(cfg_ln.c_trib_nac) else None
+            tomador_ext, moeda, _ = ext_tomador.da_linha(ln.exterior(), ln.nome)
+            if tomador_ext is not None:  # o NIF fica no lugar do CNPJ/CPF, como na nota avulsa
+                itens[-1] = (ln.id, ln.nome, tomador_ext.get("nif") or "", *itens[-1][3:])
             aba = abas.get(ln.aba_id)
             extras.append(
                 {
-                    "nota": DadosNota(locacao=locacao, **dados_opcionais(ln)),
+                    "nota": DadosNota(
+                        locacao=locacao,
+                        tomador_exterior=tomador_ext,
+                        v_serv_moeda=moeda if exige_comext(cfg_ln, tomador_ext is not None) else None,
+                        **dados_opcionais(ln),
+                    ),
                     "aba_id": aba.id if aba else None,
                     "aba_nome": aba.nome if aba else None,
                 }

@@ -103,6 +103,8 @@ export interface Linha {
   descricao: string;
   /** Dados do imóvel (locação, 99.03): chaves das colunas da planilha (cep, logradouro, iptu...). */
   locacao?: Record<string, string> | null;
+  /** Tomador no exterior e valor na moeda estrangeira (c_pais, nif, v_serv_moeda...), como digitados. */
+  exterior?: Record<string, string> | null;
   /** Coluna opcional: informações complementares da nota. */
   info_adicional?: string;
   /** Coluna opcional: competência como digitada ("15/11/2026", "11/2026", "15"); vazia = dia da emissão. */
