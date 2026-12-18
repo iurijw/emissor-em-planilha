@@ -195,10 +195,10 @@ def validar_linhas(
                     "Operação com o exterior: a tributação precisa dos dados de comércio exterior (E0330). "
                     f"Falta: {', '.join(faltam)}. "
                     + (
-                        "Use nesta aba uma tributação de exportação (Configurações → Tributações), que tem a parte "
-                        "de comércio exterior."
+                        "Use nesta aba uma tributação de exportação ou com “O tomador fica no exterior?” marcado "
+                        "(Configurações → Tributações), que tem a parte de comércio exterior."
                         if na_tabela
-                        else "Use “Só para esta nota” ou uma tributação de exportação."
+                        else "Use uma tributação de exportação ou com “O tomador fica no exterior?” marcado."
                     )
                 )
             if (not nota.v_serv_moeda or nota.v_serv_moeda <= 0) and not any(

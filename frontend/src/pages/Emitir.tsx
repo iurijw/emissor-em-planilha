@@ -379,12 +379,15 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados.c_trib_nac
     : tributacoesQ.data?.padrao?.c_trib_nac;
   const abaDeLocacao = !!servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao));
-  // Aba de exportação ou de serviço prestado no exterior: a grade ganha as colunas do tomador no exterior.
+  // Aba de exportação, de serviço prestado no exterior ou de tomador no exterior: a grade ganha as colunas do exterior.
   const tributacaoDaAba = aba?.tributacao_id
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados
     : tributacoesQ.data?.padrao;
   const abaDeExterior =
-    tributacaoDaAba?.trib_issqn === "3" || tributacaoDaAba?.c_pais_prestacao != null || (!!aba && linhas.some((l) => l.exterior));
+    tributacaoDaAba?.trib_issqn === "3" ||
+    tributacaoDaAba?.c_pais_prestacao != null ||
+    tributacaoDaAba?.comex_tp_moeda != null ||
+    (!!aba && linhas.some((l) => l.exterior));
   const ORDEM = useMemo(() => ordemCompleta(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
   const ordemColunasRef = useRef(ORDEM);
   ordemColunasRef.current = ORDEM;
