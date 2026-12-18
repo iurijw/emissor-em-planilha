@@ -7,6 +7,10 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.30.0 (18/12/2026)
+
+- Tabela: notas para clientes do exterior também pela planilha. Na aba com tributação de exportação aparecem as colunas País, NIF, endereço no exterior e valor na moeda estrangeira; o CNPJ/CPF fica vazio.
+
 ## 0.29.0 (16/12/2026)
 
 - Tabela: colar uma linha copiada com várias linhas selecionadas preenche todas elas, como no Excel.
