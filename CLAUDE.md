@@ -628,7 +628,7 @@ Pedido do Iuri (plano https://claude.ai/artifact/M1gKgiAdc2LAmT4X7a7hpp; um clie
 
 ### Tomador no exterior pela planilha (2026-12-18)
 
-Pedido do Iuri (a CP Negócios Digitais emite para tomadores do exterior). `nfse/exterior.py`: `CAMPOS` (país, NIF, motivo
+Pedido do Iuri (um cliente emite para tomadores do exterior). `nfse/exterior.py`: `CAMPOS` (país, NIF, motivo
 sem NIF, valor na moeda estrangeira, endereço no exterior, código postal), guardados como texto em
 `linha_tabela.exterior_json`. `da_linha` monta o `tomador_exterior` da nota avulsa (nome = coluna "Nome do cliente";
 país pelo código ISO2 ou pelo nome; motivo 1/2 ou "dispensado"/"não exigência") e o `v_serv_moeda`; a validação e o
