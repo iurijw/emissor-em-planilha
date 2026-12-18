@@ -13,6 +13,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from emissor.nfse import exterior as ext_tomador
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.models import normalizar_documento
 
@@ -90,6 +91,7 @@ class LinhaImportada:
     info_adicional: str = ""
     competencia: str = ""
     locacao: dict[str, str] | None = None  # colunas do imóvel (locação, nfse/locacao.py)
+    exterior: dict[str, str] | None = None  # tomador no exterior e valor na moeda (nfse/exterior.py)
 
 
 @dataclass
@@ -142,6 +144,18 @@ def _mapear_locacao(cab: list) -> dict[str, int]:
         n = _norm(c)
         for campo, rotulo in loc_imovel.CAMPOS.items():
             nomes = {_norm(rotulo), *(_norm(x) for x in loc_imovel.SINONIMOS.get(campo, ()))}
+            if campo not in mapa and n in nomes:
+                mapa[campo] = i
+    return mapa
+
+
+def _mapear_exterior(cab: list) -> dict[str, int]:
+    """Colunas do tomador no exterior: o título da exportação ou um sinônimo, sem acento e sem caixa."""
+    mapa: dict[str, int] = {}
+    for i, c in enumerate(cab):
+        n = _norm(c)
+        for campo, rotulo in ext_tomador.CAMPOS.items():
+            nomes = {_norm(rotulo), *(_norm(x) for x in ext_tomador.SINONIMOS.get(campo, ()))}
             if campo not in mapa and n in nomes:
                 mapa[campo] = i
     return mapa
@@ -319,10 +333,12 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
     achado = _achar_cabecalho(linhas)
     shopee = False
     mapa_loc: dict[str, int] = {}
+    mapa_ext: dict[str, int] = {}
     if achado:
         pos, mapa, shopee = achado
         corpo = linhas[pos + 1 :]
         mapa_loc = _mapear_locacao(linhas[pos])
+        mapa_ext = _mapear_exterior(linhas[pos])
     else:
         # Sem cabeçalho reconhecível: assume a ordem Nome, CNPJ, Valor, Descrição.
         mapa = {"nome": 0, "documento": 1, "valor": 2, "descricao": 3}
@@ -370,6 +386,14 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
             texto = _sem_apostrofo(_texto_celula(v))
             if texto:
                 locacao[campo] = texto
+        exterior = {}
+        for campo, i in mapa_ext.items():
+            v = row[i] if i < len(row) else None
+            if campo == "v_serv_moeda" and isinstance(v, int | float | Decimal):
+                v = f"{Decimal(str(v)):.2f}"
+            texto = _sem_apostrofo(_texto_celula(v))
+            if texto:
+                exterior[campo] = texto
         res.linhas.append(
             LinhaImportada(
                 nome=_sem_apostrofo(str(cel(row, "nome") or "").strip()),
@@ -378,6 +402,7 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
                 descricao=descricao or (DESCRICAO_SHOPEE if shopee else ""),
                 cadastro=cadastro,
                 locacao=loc_imovel.limpar(locacao),
+                exterior=ext_tomador.limpar(exterior),
                 info_adicional=_sem_apostrofo(_texto_celula(cel(row, "info_adicional")))[:4000],
                 competencia=_competencia_celula(cel(row, "competencia")),
             )
@@ -386,6 +411,11 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
         res.informacoes.append(
             f"Colunas do imóvel reconhecidas: {', '.join(loc_imovel.CAMPOS[c] for c in mapa_loc)}. Elas valem nas abas "
             "de locação de imóvel."
+        )
+    if mapa_ext:
+        res.informacoes.append(
+            f"Colunas do tomador no exterior reconhecidas: {', '.join(ext_tomador.CAMPOS[c] for c in mapa_ext)}. "
+            "Nas linhas com país, deixe o CNPJ/CPF vazio."
         )
     if shopee:
         _somar_por_documento(res)
@@ -469,27 +499,35 @@ def _locacao_valores(ln: dict) -> list:
     return [loc.get(c, "") for c in COLUNAS_LOCACAO]
 
 
-def _cabecalho(locacao: bool, opcionais: list[str]) -> list[str]:
+def _exterior_valores(ln: dict) -> list:
+    ext = ln.get("exterior") or {}
+    return [ext.get(c, "") for c in ext_tomador.CAMPOS]
+
+
+def _cabecalho(locacao: bool, opcionais: list[str], exterior: bool = False) -> list[str]:
     return (
         COLUNAS
         + [COLUNAS_OPCIONAIS[c] for c in opcionais]
+        + (list(ext_tomador.CAMPOS.values()) if exterior else [])
         + ([loc_imovel.CAMPOS[c] for c in COLUNAS_LOCACAO] if locacao else [])
     )
 
 
-def exportar_xlsx(linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None) -> bytes:
+def exportar_xlsx(
+    linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None, exterior: bool = False
+) -> bytes:
     opcionais = opcionais or []
     wb = Workbook()
     ws = wb.active
     ws.title = "Notas"
-    ws.append(_cabecalho(locacao, opcionais))
+    ws.append(_cabecalho(locacao, opcionais, exterior))
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="0098D7")
         c.alignment = Alignment(vertical="center")
     for ln in linhas:
         valor = Decimal(ln["valor"]) if ln.get("valor") else None
-        extras = _locacao_valores(ln) if locacao else []
+        extras = (_exterior_valores(ln) if exterior else []) + (_locacao_valores(ln) if locacao else [])
         opc = [ln.get(c) or "" for c in opcionais]
         ws.append([ln.get("nome", ""), ln.get("documento", ""), valor, ln.get("descricao", ""), *opc, *extras])
         sem_formulas(ws, ws.max_row)
@@ -497,7 +535,8 @@ def exportar_xlsx(linhas: list[dict], locacao: bool = False, opcionais: list[str
         row[0].number_format = "@"
         row[1].number_format = '"R$" #,##0.00'
     largs = (45, 20, 14, 50, *(40 if c == "info_adicional" else 14 for c in opcionais))
-    for i, larg in enumerate((*largs, *([16] * len(COLUNAS_LOCACAO) if locacao else ())), start=1):
+    n_extras = (len(ext_tomador.CAMPOS) if exterior else 0) + (len(COLUNAS_LOCACAO) if locacao else 0)
+    for i, larg in enumerate((*largs, *([16] * n_extras)), start=1):
         ws.column_dimensions[get_column_letter(i)].width = larg
     ws.freeze_panes = "A2"
     buf = io.BytesIO()
@@ -505,14 +544,19 @@ def exportar_xlsx(linhas: list[dict], locacao: bool = False, opcionais: list[str
     return buf.getvalue()
 
 
-def exportar_csv(linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None) -> bytes:
+def exportar_csv(
+    linhas: list[dict], locacao: bool = False, opcionais: list[str] | None = None, exterior: bool = False
+) -> bytes:
     opcionais = opcionais or []
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(_cabecalho(locacao, opcionais))
+    w.writerow(_cabecalho(locacao, opcionais, exterior))
     for ln in linhas:
         valor = (ln.get("valor") or "").replace(".", ",")
-        extras = [_texto_csv(v) for v in _locacao_valores(ln)] if locacao else []
+        extras = [
+            _texto_csv(v)
+            for v in (_exterior_valores(ln) if exterior else []) + (_locacao_valores(ln) if locacao else [])
+        ]
         w.writerow(
             [
                 _texto_csv(ln.get("nome")),

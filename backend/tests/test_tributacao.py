@@ -476,13 +476,81 @@ def test_nota_avulsa_de_exportacao(api, sefin, pfx_bytes, nfse_exemplo_bytes):
     assert lote["emissoes"][0]["tomador_nome"] == "EXAMPLE CONSULTING LLC"
     dps = sefin.enviadas[-1]
     assert b"<NIF>98-7654321</NIF>" in dps and b"<cPais>US</cPais>" in dps and b"<comExt>" in dps
-    # uma aba com tributação de exportação não emite pela tabela (falta o valor na moeda de cada nota)
+    # na tabela, a aba de exportação pede o valor na moeda de cada linha (coluna própria)
     t = _tributacao(api, "Exportação", tp_ret_issqn="1", trib_issqn="3", c_pais_result="US", **comex)
     aba = api.post("/api/abas", json={"nome": "Exterior", "tributacao_id": t["id"]}).json()
     api.put(f"/api/tabela?aba_id={aba['id']}", json={"linhas": [LINHA_PADRAO]})
     linha = api.get(f"/api/tabela?aba_id={aba['id']}").json()["linhas"][0]
     val = api.post("/api/tabela/validar", json={"linha_ids": [linha["id"]]}).json()
-    assert any("nota avulsa" in e for e in val["linhas"][0]["erros"])
+    assert any("Valor na moeda estrangeira" in e for e in val["linhas"][0]["erros"]), val
+
+
+def test_tomador_no_exterior_pela_tabela(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    comex = {
+        "comex_md_prestacao": "1",
+        "comex_vinc_prest": "0",
+        "comex_tp_moeda": "220",
+        "comex_mec_af_p": "01",
+        "comex_mec_af_t": "01",
+        "comex_mov_temp_bens": "1",
+        "comex_mdic": "0",
+    }
+    t = _tributacao(api, "Exportação", tp_ret_issqn="1", trib_issqn="3", c_pais_result="US", **comex)
+    aba = api.post("/api/abas", json={"nome": "Exterior", "tributacao_id": t["id"]}).json()
+    exterior = {
+        "c_pais": "Estados Unidos",
+        "nif": "98-7654321",
+        "v_serv_moeda": "90,00",
+        "logradouro": "5th Avenue",
+        "numero": "100",
+        "bairro": "Manhattan",
+        "cidade": "New York",
+        "estado": "NY",
+        "c_end_post": "10001",
+        "lixo": "ignorado",
+    }
+    linha = {"nome": "EXAMPLE CONSULTING LLC", "documento": "", "valor": "500,00", "descricao": "consultoria"}
+    api.put(f"/api/tabela?aba_id={aba['id']}", json={"linhas": [linha | {"exterior": exterior}]})
+    ln = api.get(f"/api/tabela?aba_id={aba['id']}").json()["linhas"][0]
+    assert ln["exterior"]["c_pais"] == "Estados Unidos" and "lixo" not in ln["exterior"]
+    val = api.post("/api/tabela/validar", json={"linha_ids": [ln["id"]]}).json()
+    assert val["linhas"][0]["erros"] == [], val
+
+    def erros(**troca):
+        api.put(f"/api/tabela?aba_id={aba['id']}", json={"linhas": [linha | {"id": ln["id"], **troca}]})
+        return api.post("/api/tabela/validar", json={"linha_ids": [ln["id"]]}).json()["linhas"][0]["erros"]
+
+    assert any("País do tomador não reconhecido" in e for e in erros(exterior=exterior | {"c_pais": "Atlântida"}))
+    assert sum("País do tomador" in e for e in erros(exterior=exterior | {"c_pais": "Atlântida"})) == 1
+    assert any("CNPJ/CPF vazio" in e for e in erros(documento="11.222.333/0001-81", exterior=exterior))
+    assert any("moeda estrangeira inválido" in e for e in erros(exterior=exterior | {"v_serv_moeda": "abc"}))
+    assert any("cidade" in e for e in erros(exterior=exterior | {"cidade": ""}))
+    assert any("NIF" in e for e in erros(exterior=exterior | {"nif": "", "c_nao_nif": "talvez"}))
+    assert erros(exterior=exterior | {"nif": "", "c_nao_nif": "Dispensado do NIF"}) == []
+    assert erros(exterior=exterior) == []
+
+    # exportar e importar de volta mantêm as colunas do exterior
+    xlsx = api.get(f"/api/tabela/exportar?formato=xlsx&aba_id={aba['id']}").content
+    r = api.post(
+        f"/api/tabela/importar?modo=substituir&aba_id={aba['id']}",
+        files={"arquivo": ("notas.xlsx", xlsx, "application/octet-stream")},
+    ).json()
+    assert any("tomador no exterior" in i for i in r["informacoes"]), r
+    ln = r["linhas"][0]
+    assert ln["exterior"]["nif"] == "98-7654321" and ln["exterior"]["v_serv_moeda"] == "90,00", ln
+    csv = api.get(f"/api/tabela/exportar?formato=csv&aba_id={aba['id']}").content.decode("utf-8-sig")
+    assert "País do tomador" in csv.splitlines()[0] and "New York" in csv
+
+    lote = api.post("/api/lotes", json={"linha_ids": [ln["id"]]})
+    assert lote.status_code == 200, lote.text
+    api.worker.processar_lote(lote.json()["id"])
+    res = api.get(f"/api/lotes/{lote.json()['id']}").json()
+    assert res["contagem"] == {"autorizada": 1}, res
+    assert res["emissoes"][0]["tomador_nome"] == "EXAMPLE CONSULTING LLC"
+    dps = sefin.enviadas[-1]
+    assert b"<NIF>98-7654321</NIF>" in dps and b"<cPais>US</cPais>" in dps and b"<comExt>" in dps
+    assert b"<CNPJ>11222333000181</CNPJ>" not in dps
 
 
 def test_nota_avulsa_de_obra_com_deducao(api, sefin, pfx_bytes, nfse_exemplo_bytes):

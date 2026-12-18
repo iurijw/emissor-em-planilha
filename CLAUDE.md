@@ -626,6 +626,18 @@ Pedido do Iuri (plano https://claude.ai/artifact/M1gKgiAdc2LAmT4X7a7hpp; um clie
   colunas usadas por alguma linha ou pedidas em `colunas=`.
 - Fora por ora: o aviso de "mesma nota no mês" e a consulta à prefeitura continuam pelo mês da emissão.
 
+### Tomador no exterior pela planilha (2026-12-18)
+
+Pedido do Iuri (a CP Negócios Digitais emite para tomadores do exterior). `nfse/exterior.py`: `CAMPOS` (país, NIF, motivo
+sem NIF, valor na moeda estrangeira, endereço no exterior, código postal), guardados como texto em
+`linha_tabela.exterior_json`. `da_linha` monta o `tomador_exterior` da nota avulsa (nome = coluna "Nome do cliente";
+país pelo código ISO2 ou pelo nome; motivo 1/2 ou "dispensado"/"não exigência") e o `v_serv_moeda`; a validação e o
+lote usam isso como na nota avulsa (CNPJ/CPF vazio; com os dois, erro; o NIF vai em `emissao.tomador_documento`). A
+moeda e o resto do `comExt` continuam na tributação da aba: sem eles, erro pedindo uma tributação de exportação. A grade
+mostra as colunas "ext:<chave>" depois das opcionais quando a tributação da aba é de exportação (`trib_issqn 3` ou
+`c_pais_prestacao`) ou alguma linha as usa; importação/exportação reconhecem os títulos (`SINONIMOS`). Nenhum campo novo
+na DPS (os mesmos da nota avulsa, em todos os pacotes). Ainda não: tomador estrangeiro no cadastro de clientes, `nDI`/`nRE`.
+
 ### Variáveis na descrição e planilha das notas (2026-10-23)
 
 - **Variáveis** (`services/variaveis.py`): `{mes}`, `{mes_numero}`, `{ano}`, `{competencia}`, `{mes_anterior}`,
@@ -792,7 +804,7 @@ enviava. Primeira parte (as regras estão em `services/tributacao.py`, `_coerenc
   (`c_pais_prestacao` no lugar de `c_loc_prestacao`) e exportação (`tribISSQN 3` + `c_pais_result` quando a prestação
   é no Brasil, E0590) são da tributação. Qualquer um dos três exige `comExt` (E0330): `comex_*` na tributação (moedas
   do PTAX em `data/moedas_bacen.json`) e `vServMoeda`/`nDI`/`nRE` na nota (`exige_comext`). Como o valor na moeda é
-  por nota, uma aba com tributação de exportação dá erro ("emita pela nota avulsa"). O DANFSe já lia `NIF`/`endExt`.
+  por nota, ele vem da coluna "Valor na moeda estrangeira" na tabela (ver "Tomador no exterior pela planilha"). O DANFSe já lia `NIF`/`endExt`.
 - **Construção civil e eventos** (terceira parte, só na nota avulsa): `DadosNota.obra` (`serv/obra`: `inscImobFisc` e
   `cObra`, `cCIB` ou o endereço com CEP/`endExt`) obrigatória nos subitens de `codes.SERVICOS_OBRA` (E0370) e proibida
   nos outros salvo 99.01.01 (E0372); `DadosNota.evento` (`serv/atvEvento`: nome, datas e `idAtvEvt` ou endereço) no
@@ -1308,4 +1320,5 @@ Requisito da hospedagem paga, sem serviço pago (nada de SMS nem e-mail): tudo e
 | 2026-12-08 | E0120 na homologação: a mesma DPS reenviada sem a inscrição municipal, sem mudar as configurações | Pedido do Iuri: o cadastro da Produção Restrita é incompleto e a pessoa não devia ter de apagar a inscrição (que a produção pode exigir) |
 | 2026-12-09 | `iniciar.bat` sem `pause` na preparação: tenta de novo sozinho, abre com a página anterior se a nova não sair e registra tudo em `data/logs/iniciar.log`; `popd` antes de cada recomeço | Numa instalação aberta por tarefa agendada (sem janela), o build falhou depois de "Atualizar agora" e o sistema ficou fora do ar sem ninguém ver o erro |
 | 2026-12-10 | Competência e informações adicionais como colunas opcionais da tabela (escondidas por padrão, ligadas pelo usuário ou pela importação) e competência na nota avulsa; competência futura bloqueia, outro mês só avisa; variáveis seguem a competência | Pedido do Iuri: um cliente precisa emitir com outra competência e informações complementares por nota, vindas da planilha |
+| 2026-12-18 | Tomador no exterior e valor na moeda estrangeira como colunas da tabela (aba de exportação), sem cadastro de clientes estrangeiros | Pedido do Iuri: um cliente emite para o exterior em quantidade; antes só pela nota avulsa |
 | 2026-10-22 | Cada PR (do próprio repositório) publica a imagem `:pr-N` e move a `:dev`, que cada release também move; a instância `teste` da hospedagem segue a `:dev` (canal dev do painel) | Pedido do Iuri: conferir mudanças de tela na instância de testes antes de publicar a release para os clientes |
