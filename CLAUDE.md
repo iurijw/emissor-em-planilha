@@ -68,8 +68,20 @@ recorrentes (escritórios de contabilidade, consultorias, prestadores com cartei
   `LEIAUTES_NT009`/`LEIAUTES_PRODUCAO`: só é usado depois de um E1235 nos outros pacotes, e o atributo sai de
   `versao_do_leiaute`. O cancelamento sai na versão do pacote em uso e, num E1235, vai uma vez na outra versão. A chave
   da 1.02 (item 2.17: série + código aleatório de 4 caracteres alfanuméricos nas posições 46-49) é aceita em todos os
-  pacotes. **Quando o XSD oficial e os endpoints novos saírem, trocar `xsd/v1_02` e conferir as URLs.** Testes:
+  pacotes. Testes:
   `test_sefin_que_exige_a_versao_102`, `test_cancelamento_vai_na_outra_versao_depois_de_e1235` (`sim.pacote_nt009 = "v1_02"`).
+- **Pacote oficial e endpoint da 1.02 (2026-12-17):** `xsd/v1_02` passou a ser o pacote oficial
+  `esquemas-xsd-v1.02-20261208` (o da Produção Restrita é idêntico; arquivos `*_v1.02.xsd`, `_schema` em `nfse/xsd.py`
+  troca o nome; sem patch local: a chave alfanumérica e o `emitRepres` já vêm nele). Na **produção** a 1.02 vai por
+  `https://sefin.nfse.gov.br/v2` (`SEFIN_URL_V102_PRODUCAO`, `Ambiente.sefin_url_da_versao`), em convivência com a 1.01 em
+  `/SefinNacional` e sem data de fim; na Produção Restrita, pelo mesmo endpoint de sempre. O `SefinClient` escolhe pelo
+  atributo `versao` da DPS/pedido (`versao_do_xml`) e as consultas da DPS/NFS-e/evento recebem a versão do documento
+  enviado. Conferido com GET em 17/12/2026: `/v2` com as mesmas rotas (Swagger `servers: /v2/`; `/v2/dps` também dá E2400
+  ao Id com "DPS") e a produção ainda aceitando a 1.01. O ADN continua nos endereços de sempre (o `/v2` do ADN só tem a
+  página de documentação). A ordem dos pacotes não mudou: a 1.02 só depois de um E1235. O cancelamento sai na versão da
+  própria nota (`_versao_da_nota`: o endpoint da 1.01 recusa a chave com letras, E2406). `EMISSOR_LEIAUTE_PRODUCAO`
+  (`pacote_de_partida_producao`) troca o pacote de partida da produção só para testes (instância `teste`). Teste:
+  `test_producao_manda_a_102_pelo_endpoint_v2`.
 - **E0120 na homologação (2026-12-08, pedido do Iuri):** o CNC da Produção Restrita muitas vezes não tem a inscrição
   municipal da empresa e recusa a DPS com `prest/IM` (E0120). Só na homologação, o worker (`_sem_im` em
   `services/emissao.py`) monta a mesma DPS (mesmo Id, número e `dhEmi`) sem o `IM` e reenvia, sem mexer nas

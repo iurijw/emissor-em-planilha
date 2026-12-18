@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from lxml import etree
 
 from emissor import config
 from emissor.logging_setup import get_context
@@ -38,6 +39,16 @@ log = logging.getLogger(__name__)
 
 def gzip_b64(data: bytes) -> str:
     return base64.b64encode(gzip.compress(data)).decode("ascii")
+
+
+def versao_do_xml(xml: bytes | None) -> str | None:
+    """Atributo ``versao`` do elemento raiz (DPS ou pedido de evento); None se o XML não puder ser lido."""
+    if not xml:
+        return None
+    try:
+        return etree.fromstring(xml).get("versao")
+    except etree.XMLSyntaxError:
+        return None
 
 
 def ungzip_b64(data: str) -> bytes:
@@ -123,10 +134,14 @@ class SefinClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
+    def _sefin(self, versao: str | None = None) -> str:
+        """Endpoint da Sefin para a ``versao`` do leiaute (na produção a 1.02 vai por ``/v2``)."""
+        return self.ambiente.sefin_url_da_versao(versao)
+
     # --- operações ------------------------------------------------------------
     def emitir(self, dps_assinada: bytes) -> RespostaEmissao:
-        """``POST /nfse`` — envia a DPS assinada e recebe a NFS-e gerada."""
-        url = f"{self.ambiente.sefin_url}/nfse"
+        """``POST /nfse`` — envia a DPS assinada e recebe a NFS-e gerada (no endpoint da versão da DPS)."""
+        url = f"{self._sefin(versao_do_xml(dps_assinada))}/nfse"
         corpo = {"dpsXmlGZipB64": gzip_b64(dps_assinada)}
         self._arquivo("emitir", "req", "xml", dps_assinada)
         resp = self._request("POST", url, "emitir", json=corpo, ambigua_em_timeout=True)
@@ -135,16 +150,18 @@ class SefinClient:
             raise self._erro_http(resp, dados, "A Sefin recusou a DPS")
         return self._resposta_nfse(dados, "emitir")
 
-    def consultar_dps(self, id_dps: str) -> str | None:
+    def consultar_dps(self, id_dps: str, versao: str | None = None) -> str | None:
         """``GET /dps/{id}`` — retorna a chave de acesso se a DPS já gerou NFS-e.
 
         Desde 28/11/2026 a Produção Restrita recusa o Id com o literal "DPS" (400 E2400: "o ID da DPS deve conter 42
         números") e aceita só os 42 dígitos; a produção aceita o Id completo. Com o E2400, repete sem o "DPS".
+        ``versao`` = a da DPS enviada (a 1.02 é consultada no endpoint dela, ``/v2`` na produção, que também dá E2400).
         """
-        url = f"{self.ambiente.sefin_url}/dps/{id_dps}"
+        base = self._sefin(versao)
+        url = f"{base}/dps/{id_dps}"
         resp = self._request("GET", url, "consultar_dps")
         if resp.status_code == 400 and id_dps.startswith("DPS") and "E2400" in resp.text:
-            url = f"{self.ambiente.sefin_url}/dps/{id_dps[3:]}"
+            url = f"{base}/dps/{id_dps[3:]}"
             resp = self._request("GET", url, "consultar_dps")
         if resp.status_code == 404:
             return None
@@ -153,9 +170,9 @@ class SefinClient:
             raise self._erro_http(resp, dados, "Falha ao consultar a DPS")
         return _get(dados, "chaveAcesso")
 
-    def consultar_nfse(self, chave: str) -> RespostaEmissao:
+    def consultar_nfse(self, chave: str, versao: str | None = None) -> RespostaEmissao:
         """``GET /nfse/{chave}`` — baixa o XML da NFS-e."""
-        url = f"{self.ambiente.sefin_url}/nfse/{chave}"
+        url = f"{self._sefin(versao)}/nfse/{chave}"
         resp = self._request("GET", url, "consultar_nfse")
         dados = self._json(resp, "consultar_nfse")
         if resp.status_code != 200:
@@ -164,7 +181,7 @@ class SefinClient:
 
     def registrar_evento(self, chave: str, pedido_assinado: bytes, *, operacao: str = "o evento") -> RespostaEvento:
         """``POST /nfse/{chave}/eventos`` — registra o pedido de evento (ex.: cancelamento)."""
-        url = f"{self.ambiente.sefin_url}/nfse/{chave}/eventos"
+        url = f"{self._sefin(versao_do_xml(pedido_assinado))}/nfse/{chave}/eventos"
         corpo = {"pedidoRegistroEventoXmlGZipB64": gzip_b64(pedido_assinado)}
         self._arquivo("evento", "req", "xml", pedido_assinado)
         resp = self._request("POST", url, "evento", json=corpo, ambigua_em_timeout=True)
@@ -176,9 +193,9 @@ class SefinClient:
         self._arquivo("evento", "evento", "xml", xml)
         return RespostaEvento(xml, _get(dados, "dataHoraProcessamento"))
 
-    def consultar_evento(self, chave: str, tipo: str, n_seq: int = 1) -> bytes | None:
+    def consultar_evento(self, chave: str, tipo: str, n_seq: int = 1, versao: str | None = None) -> bytes | None:
         """``GET /nfse/{chave}/eventos/{tipo}/{nSeq}`` — XML do evento, ou None se não existe."""
-        url = f"{self.ambiente.sefin_url}/nfse/{chave}/eventos/{tipo}/{n_seq}"
+        url = f"{self._sefin(versao)}/nfse/{chave}/eventos/{tipo}/{n_seq}"
         resp = self._request("GET", url, "consultar_evento")
         if resp.status_code == 404:
             self._json(resp, "consultar_evento")
