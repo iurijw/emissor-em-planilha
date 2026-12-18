@@ -635,8 +635,8 @@ país pelo código ISO2 ou pelo nome; motivo 1/2 ou "dispensado"/"não exigênci
 lote usam isso como na nota avulsa (CNPJ/CPF vazio; com os dois, erro; o NIF vai em `emissao.tomador_documento`). A
 moeda e o resto do `comExt` continuam na tributação da aba: sem eles, erro pedindo uma tributação de exportação. A grade
 mostra as colunas "ext:<chave>" depois das opcionais quando a tributação da aba é de exportação (`trib_issqn 3` ou
-`c_pais_prestacao`) ou alguma linha as usa; importação/exportação reconhecem os títulos (`SINONIMOS`). Nenhum campo novo
-na DPS (os mesmos da nota avulsa, em todos os pacotes). Ainda não: tomador estrangeiro no cadastro de clientes, `nDI`/`nRE`.
+`c_pais_prestacao`), tem o comércio exterior (`comex_tp_moeda`) ou alguma linha as usa; importação/exportação reconhecem os títulos (`SINONIMOS`). Nenhum campo novo
+na DPS (os mesmos da nota avulsa, em todos os pacotes). **Tomador no exterior com ISS** (2026-12-18, pedido do Iuri: serviço prestado e com resultado no Brasil, tributado, para empresa sem CNPJ): a tributação normal (`trib_issqn 1`) ganha a pergunta "O tomador fica no exterior?" (`tomadorNoExterior` em `FiscalForm.tsx` = moeda preenchida), que mostra "Comércio exterior"; a DPS sai tributável, com `comExt` e o país de cada linha, sem `cPaisResult`. Uma tributação serve para todos os países (uma por moeda). `coerencia` exige o comércio exterior completo quando a moeda está preenchida. Teste: `test_tomador_no_exterior_com_iss`. Ainda não: tomador estrangeiro no cadastro de clientes, `nDI`/`nRE`.
 
 ### Variáveis na descrição e planilha das notas (2026-10-23)
 

@@ -553,6 +553,62 @@ def test_tomador_no_exterior_pela_tabela(api, sefin, pfx_bytes, nfse_exemplo_byt
     assert b"<CNPJ>11222333000181</CNPJ>" not in dps
 
 
+def test_tomador_no_exterior_com_iss(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    """Serviço prestado no Brasil, tributado (com ISS), para tomador sem CNPJ/CPF: a tributação normal com os dados de
+    comércio exterior serve para tomadores de vários países (o país vem de cada linha)."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    comex = {
+        "comex_md_prestacao": "1",
+        "comex_vinc_prest": "0",
+        "comex_tp_moeda": "220",
+        "comex_mec_af_p": "01",
+        "comex_mec_af_t": "01",
+        "comex_mov_temp_bens": "1",
+        "comex_mdic": "0",
+    }
+    incompleta = api.post(
+        "/api/tributacoes",
+        json={"nome": "Incompleta", "dados": {"c_trib_nac": "010101", "tp_ret_issqn": "1", "comex_tp_moeda": "220"}},
+    )
+    assert incompleta.status_code == 400 and "comércio exterior" in incompleta.text, incompleta.text
+    t = _tributacao(api, "Comissão exterior", tp_ret_issqn="1", trib_issqn="1", **comex)
+    aba = api.post("/api/abas", json={"nome": "Exterior", "tributacao_id": t["id"]}).json()
+    base = {"v_serv_moeda": "90,00", "logradouro": "Rua 1", "numero": "1", "bairro": "Centro", "c_end_post": "1000"}
+    linhas = [
+        {
+            "nome": "EXAMPLE LLC",
+            "documento": "",
+            "valor": "500,00",
+            "descricao": "comissão",
+            "exterior": base | {"c_pais": "US", "nif": "98-7654321", "cidade": "New York", "estado": "NY"},
+        },
+        {
+            "nome": "EXEMPLO PTE LTD",
+            "documento": "",
+            "valor": "300,00",
+            "descricao": "comissão",
+            "exterior": base | {"c_pais": "Cingapura", "nif": "201912345K", "cidade": "Singapore", "estado": "SG"},
+        },
+    ]
+    api.put(f"/api/tabela?aba_id={aba['id']}", json={"linhas": linhas})
+    ids = [ln["id"] for ln in api.get(f"/api/tabela?aba_id={aba['id']}").json()["linhas"]]
+    val = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()
+    assert all(v["erros"] == [] for v in val["linhas"]), [v["erros"] for v in val["linhas"]]
+    lote = api.post("/api/lotes", json={"linha_ids": ids})
+    assert lote.status_code == 200, lote.text
+    api.worker.processar_lote(lote.json()["id"])
+    res = api.get(f"/api/lotes/{lote.json()['id']}").json()
+    assert res["contagem"] == {"autorizada": 2}, res
+    for dps, pais in zip(sefin.enviadas[-2:], (b"US", b"SG"), strict=True):
+        assert b"<tribISSQN>1</tribISSQN>" in dps and b"<comExt>" in dps and b"<cPais>" + pais + b"</cPais>" in dps
+        assert b"cPaisResult" not in dps
+
+    # na tributação sem comércio exterior, a linha do exterior pede a tributação certa
+    api.put(f"/api/abas/{aba['id']}", json={"nome": "Exterior", "tributacao_id": None})
+    val = api.post("/api/tabela/validar", json={"linha_ids": ids[:1]}).json()
+    assert any("O tomador fica no exterior?" in e for e in val["linhas"][0]["erros"]), val
+
+
 def test_nota_avulsa_de_obra_com_deducao(api, sefin, pfx_bytes, nfse_exemplo_bytes):
     _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
     obra = {"cep": "88010400", "logradouro": "Rua das Obras", "numero": "10", "bairro": "Centro"}

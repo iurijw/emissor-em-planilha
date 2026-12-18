@@ -268,12 +268,11 @@ def _coerencia_issqn(t: dict[str, Any]) -> list[str]:
         erros.append("Com imunidade do ISSQN, escolha o tipo de imunidade (E0592).")
     if trib == "3" and not t.get("c_pais_prestacao") and not t.get("c_pais_result"):
         erros.append("Exportação de serviço: informe o país onde se deu o resultado do serviço (E0590).")
-    if trib == "3" or t.get("c_pais_prestacao"):
+    if trib == "3" or t.get("c_pais_prestacao") or t.get("comex_tp_moeda"):
         faltam = [rotulo for campo, rotulo in _ROTULOS_COMEX.items() if not t.get(campo)]
         if faltam:
             erros.append(
-                "Exportação ou serviço prestado no exterior: preencha os dados de comércio exterior (E0330). "
-                f"Falta: {', '.join(faltam)}."
+                f"Operação com o exterior: preencha os dados de comércio exterior (E0330). Falta: {', '.join(faltam)}."
             )
     if trib != "1" and (t.get("tp_susp") or t.get("n_processo")):
         erros.append("Só há exigibilidade suspensa em operação tributável (E0585): tire a suspensão ou mude o ISSQN.")
