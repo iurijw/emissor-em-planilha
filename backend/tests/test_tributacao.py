@@ -768,3 +768,11 @@ def test_nota_sem_tomador(api, sefin, pfx_bytes, nfse_exemplo_bytes):
     lote = _emitir(api, ids[:1])
     assert lote["contagem"] == {"autorizada": 1}, lote
     assert b"<toma>" not in sefin.enviadas[-1]
+
+
+def test_moedas_tem_o_real():
+    # cliente do exterior que paga em reais: a tabela do Banco Central tem o Real (790), a de cotações do PTAX não
+    from emissor.nfse import codes
+
+    assert codes.moedas()["790"] == "BRL - Real"
+    assert "790" in list(codes.moedas())[:3]  # junto do dólar e do euro, no topo da lista

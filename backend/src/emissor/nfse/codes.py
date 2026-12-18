@@ -309,7 +309,7 @@ def moedas() -> dict[str, str]:
     dados = json.loads((_DADOS / "moedas_bacen.json").read_text(encoding="utf-8"))
     return {
         m["codigo"]: f"{m['sigla']} - {m['nome']}" if m["nome"] != m["sigla"] else m["sigla"]
-        for m in sorted(dados["moedas"], key=lambda m: (m["sigla"] not in ("USD", "EUR"), m["sigla"]))
+        for m in sorted(dados["moedas"], key=lambda m: (m["sigla"] not in ("USD", "EUR", "BRL"), m["sigla"]))
     }
 
 
