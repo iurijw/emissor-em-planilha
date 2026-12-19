@@ -401,7 +401,7 @@ cd backend
 uv run python -m emissor.nfse.diagnostico --pfx caminho/do/certificado.pfx   # --producao para o ambiente real
 ```
 
-Decisões de arquitetura, detalhes do leiaute e armadilhas encontradas estão em [`CLAUDE.md`](../CLAUDE.md).
+Decisões de arquitetura, detalhes do leiaute e armadilhas encontradas estão em [`CLAUDE.md`](../CLAUDE.md) e em [`docs/desenvolvimento/`](desenvolvimento/).
 
 ```
 backend/src/emissor/

@@ -12,7 +12,7 @@ como a Sefin real e monta a NFS-e a partir dela:
 - a NFS-e devolvida (com ``infNFSe/IBSCBS`` calculado quando a DPS tem o grupo) e os eventos são assinados por um
   certificado "da Sefin" e validados no XSD; se a própria simulação gerar XML inválido, o teste falha.
 
-Os códigos dos erros que não estão documentados no CLAUDE.md levam o prefixo ``SIM`` (são só da simulação).
+Os códigos dos erros que não estão documentados em docs/desenvolvimento/ levam o prefixo ``SIM`` (são só da simulação).
 """
 
 from __future__ import annotations

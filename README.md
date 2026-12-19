@@ -1,82 +1,150 @@
-<p align="center">
-  <img src="frontend/public/logo.svg" alt="" width="88" height="88">
-</p>
+<h3 align="left">
+  <img src="frontend/public/logo.svg" alt="Logo do Emissor em Planilha" width="52" height="52" align="left" hspace="10">
+  Emissor em Planilha
+  <br><sub>Emissor de NFS-e Nacional gratuito e de código aberto</sub>
+</h3>
 
-<h1 align="center">Emissor em Planilha</h1>
+Emita dezenas de <strong>notas fiscais de serviço (NFS-e)</strong> de uma vez, a partir de uma planilha que funciona como o Excel, sem preencher nota por nota no Emissor Nacional do gov.br.
 
-<p align="center">
-  Emissor de <strong>NFS-e Nacional</strong> gratuito e de código aberto: emita dezenas de notas de serviço de uma vez,
-  a partir de uma planilha que funciona como o Excel.
-</p>
-
-<p align="center">
+<p align="left">
   <a href="https://github.com/iurijw/emissor-em-planilha/releases/latest"><img src="https://img.shields.io/github/v/release/iurijw/emissor-em-planilha?label=vers%C3%A3o&color=0098D7" alt="Versão mais recente"></a>
   <a href="https://github.com/iurijw/emissor-em-planilha/actions/workflows/testes.yml"><img src="https://img.shields.io/github/actions/workflow/status/iurijw/emissor-em-planilha/testes.yml?branch=main&label=testes" alt="Testes"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-020202" alt="Licença AGPL-3.0"></a>
   <a href="https://emissoremplanilha.com"><img src="https://img.shields.io/badge/hospedado-emissoremplanilha.com-0098D7" alt="Versão hospedada"></a>
 </p>
 
-<p align="center">
+<p align="left">
   <img src="docs/img/demo-emissao.gif" alt="Demonstração: edição em massa na tabela, colagem do Excel, emissão de 10 notas com uma rejeição explicada, download dos PDFs e o DANFSe gerado" width="900">
 </p>
 
----
-
 > [!TIP]
-> ### Não quer instalar nada? Use em **[emissoremplanilha.com](https://emissoremplanilha.com)**
->
-> O Emissor em Planilha pronto para usar, só com o navegador, por **R$ 59,90/mês**.
->
-> - Endereço próprio para a sua empresa (`suaempresa.emissoremplanilha.com`), separado dos outros clientes.
-> - Sem servidor, sem instalação, sem atualizar nada: a gente cuida disso.
-> - Acesse do escritório ou de casa, com login e verificação em duas etapas.
->
-> **[Assinar em emissoremplanilha.com →](https://emissoremplanilha.com)**
+> **Não quer instalar nada?** Use pronto no navegador em **[emissoremplanilha.com](https://emissoremplanilha.com)**, por R$ 59,90/mês.
 
-## Para quem é
+## Recursos
 
-Para quem emite muitas notas de serviço todo mês (escritórios de contabilidade, consultorias, escolas, prestadores com
-carteira fixa de clientes) e cansou de preencher uma por uma no Emissor Nacional do gov.br. É uma **alternativa
-gratuita** para a emissão em lote: o programa é **open source** (código aberto), grátis para instalar e usar no seu
-computador ou servidor, e emite pela API oficial da Sefin Nacional com o seu certificado digital A1. Se preferir não
-instalar nada, existe a versão hospedada, paga (veja acima).
+<table>
+<tr>
+<th align="left">Planilha</th>
+<th align="left">Emissão</th>
+<th align="left">Notas emitidas</th>
+<th align="left">Integração</th>
+</tr>
+<tr>
+<td valign="top" width="25%">
 
-## O que ele faz
+📊 Planilha tipo Excel<br>
+🗂 Abas com tributação<br>
+🔤 Variáveis na descrição<br>
+📥 Importar e exportar<br>
+🧭 Configuração guiada<br>
+🏢 Cadastro pelo CNPJ
 
-- **Tabela tipo Excel** com cliente, CNPJ/CPF, valor e descrição. Cole do Excel, edite várias células de uma vez e
-  a tabela fica salva para o mês seguinte.
-- **Emissão em lote** direto na Sefin Nacional com o certificado A1, sem risco de nota em duplicidade.
-- **Erros explicados**: código da Sefin, linha afetada e como corrigir.
-- **XML e DANFSe em PDF** de cada nota, individual ou em ZIP. Cancelamento pelo próprio sistema.
+</td>
+<td valign="top" width="25%">
 
-## Rodar por conta própria
+✅ Conferência prévia<br>
+🧪 Homologação<br>
+🚀 Emissão em lote<br>
+📝 Nota avulsa<br>
+🧾 IBS e CBS
 
-O programa é livre, gratuito e de código aberto: não tem mensalidade nem limite de notas. No computador que vai servir o sistema:
+</td>
+<td valign="top" width="25%">
 
-- **Windows:** instale o [uv](https://docs.astral.sh/uv/getting-started/installation/) e o
-  [Node.js](https://nodejs.org/) LTS, baixe o projeto e dê dois cliques em **`iniciar.bat`**.
-- **Docker:** na pasta do projeto, `docker compose up -d`.
+💡 Erros explicados<br>
+📄 XML e DANFSe em PDF<br>
+📈 Relatório em Excel<br>
+❌ Cancelamento em lote<br>
+🔄 Sincronização
 
-Depois abra `http://<nome-do-computador>:8000` no navegador e siga a configuração inicial (certificado digital e,
-se tiver, XMLs de notas já emitidas). Comece em **Homologação** antes de emitir notas de verdade.
+</td>
+<td valign="top" width="25%">
 
-Instalação detalhada, uso, configuração, segurança e desenvolvimento: **[guia completo](docs/guia.md)**.
+👥 Várias empresas<br>
+🧩 API REST<br>
+🔔 Webhooks<br>
+🔌 Asaas e Stripe<br>
+🔐 Certificado A1
 
-## Problemas e sugestões
+</td>
+</tr>
+</table>
 
-Encontrou um erro ou tem uma ideia? [Abra um relato](https://github.com/iurijw/emissor-em-planilha/issues/new/choose).
-O relato é público: não inclua dados reais de clientes, senhas nem o certificado.
+## Instalação
 
-Quer contribuir? Veja [como contribuir](CONTRIBUTING.md). Falhas de segurança vão por e-mail, conforme
-[SECURITY.md](SECURITY.md).
+Grátis, sem mensalidade e sem limite de notas. Instale num computador do escritório; os outros acessam pelo navegador.
 
-## Aviso
+### 1. Baixe o projeto
 
-Projeto independente, **sem vínculo** com a Receita Federal, o Comitê Gestor da NFS-e ou a Sefin Nacional. Notas
-emitidas em Produção têm validade jurídica: teste em homologação e confira os padrões fiscais com o seu contador.
+| Forma | Como |
+|---|---|
+| **ZIP** | Baixe a [versão mais recente](https://github.com/iurijw/emissor-em-planilha/releases/latest) ou use **Code → Download ZIP** no topo desta página. Depois extraia a pasta. |
+| **Git** | `git clone https://github.com/iurijw/emissor-em-planilha.git` |
 
-## Licença
+### 2. Inicie o sistema
 
-Software livre sob a [GNU AGPL-3.0](LICENSE): você pode usar, estudar, modificar e redistribuir à vontade, sem
-garantia. Quem oferecer uma versão modificada para outras pessoas usarem pela rede precisa disponibilizar o código
-dessa versão sob a mesma licença.
+**Windows**
+
+1. Instale o [uv](https://docs.astral.sh/uv/getting-started/installation/) no PowerShell:
+   `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+2. Instale o [Node.js](https://nodejs.org/) LTS: `winget install OpenJS.NodeJS.LTS`
+3. Dê dois cliques em `iniciar.bat` e deixe a janela aberta. A primeira vez leva cerca de 1 minuto.
+4. Se o Windows perguntar, permita o acesso em redes privadas.
+
+**Docker** (Windows, Linux ou macOS)
+
+```bash
+docker compose up -d
+```
+
+Os dados ficam na pasta `data`, que é a que vai no backup.
+
+### 3. Configure
+
+1. Abra `http://localhost:8000`, ou `http://<nome-do-computador>:8000` nos outros computadores da mesma rede.
+2. Crie o usuário administrador.
+3. Envie o certificado digital A1 (`.pfx` ou `.p12`) e, se tiver, XMLs de notas já emitidas.
+4. Comece em **Homologação** e só mude para Produção depois de testar.
+
+Para atualizar, use o ícone de seta no topo do sistema. Mais detalhes no **[guia completo](docs/guia.md#instalação)**.
+
+<details>
+<summary><strong>Estrutura do projeto</strong></summary>
+
+```
+emissor-em-planilha/
+├── backend/                 API em Python (FastAPI)
+│   ├── src/emissor/
+│   │   ├── api/             rotas HTTP (tela e API de integração /api/v1)
+│   │   ├── nfse/            DPS, assinatura XML, XSD, cliente da Sefin Nacional e DANFSe
+│   │   ├── services/        emissão em lote, clientes, tributações, eventos, webhooks e importação
+│   │   └── data/            municípios IBGE, serviços nacionais, países, moedas e novidades
+│   ├── scripts/             geração da lista de serviços nacionais
+│   └── tests/               testes com Sefin simulada
+├── frontend/                interface em React + TypeScript (Vite)
+│   ├── public/              logo, ícones e service worker
+│   └── src/
+│       ├── pages/           Emitir, Emissões, Clientes, Configurações...
+│       └── components/
+├── docs/
+│   ├── guia.md              guia completo
+│   ├── desenvolvimento/     arquitetura e decisões, por assunto
+│   ├── img/                 capturas de tela
+│   └── video/               demonstrações em MP4
+├── CLAUDE.md                regras e armadilhas para quem desenvolve
+├── Dockerfile
+├── docker-compose.yaml
+└── iniciar.bat              inicialização no Windows
+```
+
+</details>
+
+## Links
+
+[Guia completo](docs/guia.md) | [Relatar problema](https://github.com/iurijw/emissor-em-planilha/issues/new/choose) | [Contribuir](CONTRIBUTING.md) | [Segurança](SECURITY.md)
+
+> [!WARNING]
+> Projeto independente, **sem vínculo** com a Receita Federal, o Comitê Gestor da NFS-e ou a Sefin Nacional. Notas em
+> Produção têm validade jurídica: teste em homologação e confira os padrões fiscais com o seu contador.
+
+Software livre sob a licença [GNU AGPL-3.0](LICENSE).

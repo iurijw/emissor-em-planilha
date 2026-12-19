@@ -1,7 +1,7 @@
 """Montagem do XML da DPS (leiaute 1.01).
 
 A ordem dos elementos segue o XSD oficial (``tiposComplexos_v1.01.xsd``) e reproduz a
-estrutura das notas geradas pelo Emissor Web nacional (ver CLAUDE.md).
+estrutura das notas geradas pelo Emissor Web nacional (ver docs/desenvolvimento/nucleo-fiscal.md).
 """
 
 from __future__ import annotations

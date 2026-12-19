@@ -87,12 +87,18 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked --no-dev
-          nohup uv run emissor > "$RUNNER_TEMP/emissor.log" 2>&1 &
+          # Direto do .venv: com `uv run` o processo do uv fica vivo e segura a trava do cache, e o
+          # `uv cache prune` do fim do setup-uv espera 5 min e falha o job.
+          nohup .venv/bin/emissor > "$RUNNER_TEMP/emissor.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/emissor.pid"
           for i in $(seq 60); do curl -sf "$EMISSOR_URL/api/saude" && exit 0; sleep 1; done
           cat "$RUNNER_TEMP/emissor.log"; exit 1
       - name: Formulários de acesso
         working-directory: frontend
         run: node scripts/formularios-de-acesso.mjs
+      - name: Para o sistema
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/emissor.pid")" 2>/dev/null || true
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

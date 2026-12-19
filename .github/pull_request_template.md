@@ -12,4 +12,4 @@
 
 - [ ] Sem dados reais (CNPJ/CPF, nomes de clientes, XMLs, certificado)
 - [ ] Rota nova chamada em `test_todas_as_rotas`
-- [ ] Decisão nova ou alterada registrada no `CLAUDE.md`
+- [ ] Decisão nova ou alterada registrada em `docs/desenvolvimento/decisoes.md` (e no `CLAUDE.md`, se muda uma regra ou armadilha)
