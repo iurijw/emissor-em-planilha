@@ -29,8 +29,9 @@ erro exatamente como apareceu, com o código da Sefin se houver. Falha de segura
 5. Mudança de leiaute fiscal (DPS, eventos, XSD) precisa citar a nota técnica ou o anexo oficial que a justifica.
 6. Commits em português, no imperativo ("Corrigir...", "Adicionar...").
 
-As decisões de arquitetura ficam em [CLAUDE.md](CLAUDE.md). Se a sua mudança altera uma delas, atualize o registro de
-decisões no mesmo pull request.
+As regras e armadilhas principais ficam em [CLAUDE.md](CLAUDE.md) e o detalhe de cada assunto em
+[docs/desenvolvimento/](docs/desenvolvimento/). Se a sua mudança altera uma decisão, atualize
+[docs/desenvolvimento/decisoes.md](docs/desenvolvimento/decisoes.md) no mesmo pull request.
 
 ## Licença das contribuições
 

@@ -1,7 +1,7 @@
 """Cadastro de clientes (tomadores) e consulta de CNPJ em APIs públicas.
 
 BrasilAPI é gratuita e sem SLA: é usada só para preencher o cadastro de CNPJs novos,
-com fallback no CNPJá público. A emissão nunca depende dessas APIs (ver CLAUDE.md).
+com fallback no CNPJá público. A emissão nunca depende dessas APIs (ver docs/desenvolvimento/servidor-e-seguranca.md).
 Só os campos usados na nota são guardados (o quadro societário é descartado).
 """
 
