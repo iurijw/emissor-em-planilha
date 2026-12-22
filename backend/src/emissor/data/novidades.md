@@ -7,6 +7,21 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.31.0 (18/12/2026)
+
+- Tributações: a tributação normal, com ISS, também serve para tomador no exterior. Marque "O tomador fica no exterior?" e preencha o comércio exterior; na tabela aparecem as colunas do exterior.
+- Comércio exterior: o Real entrou na lista de moedas, para cliente do exterior que paga em reais.
+- Emissão: pronta para a nova versão da NFS-e; quando a Sefin exigir, as notas vão pelo endereço novo dela.
+
+## 0.30.0 (18/12/2026)
+
+- Tabela: notas para clientes do exterior também pela planilha. Na aba com tributação de exportação aparecem as colunas País, NIF, endereço no exterior e valor na moeda estrangeira; o CNPJ/CPF fica vazio.
+
+## 0.29.0 (16/12/2026)
+
+- Tabela: colar uma linha copiada com várias linhas selecionadas preenche todas elas, como no Excel.
+- Integrações: os webhooks e a API dizem de onde veio a nota (aba da tabela, nota avulsa, API ou cobrança).
+
 ## 0.28.0 (12/12/2026)
 
 - Tabela: barra de botões nova, com ícones; "Exportar" virou um menu com Excel, CSV e modelo em branco.

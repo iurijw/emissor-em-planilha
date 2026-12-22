@@ -25,7 +25,7 @@ from lxml import etree
 
 from emissor import config
 from emissor.nfse.certificate import Certificado
-from emissor.nfse.client import SefinClient
+from emissor.nfse.client import SefinClient, versao_do_xml
 from emissor.nfse.constants import NS_NFSE, leiaute
 from emissor.nfse.dps_builder import build_dps, to_bytes
 from emissor.nfse.errors import MensagemSefin, SefinError, TipoErro, dica_xsd
@@ -142,11 +142,13 @@ def _recuperar(client: SefinClient, id_dps: str, dps_xml: bytes, tentativa: int)
 
 def buscar_nfse_da_dps(client: SefinClient, id_dps: str, dps_xml: bytes, tentativa: int = 1) -> ResultadoEmissao | None:
     """NFS-e gerada por esta DPS, ou None se o Id não gerou nota. Sem ``dps_xml`` não confere o conteúdo."""
-    chave = client.consultar_dps(id_dps)
+    # A DPS na 1.02 é consultada no endpoint dela (``/v2`` na produção).
+    versao = versao_do_xml(dps_xml)
+    chave = client.consultar_dps(id_dps, versao)
     if not chave:
         log.info("DPS não encontrada na Sefin; seguro reenviar", extra={"id_dps": id_dps})
         return None
-    resp = client.consultar_nfse(chave)
+    resp = client.consultar_nfse(chave, versao)
     if dps_xml:
         conferir_mesma_dps(dps_xml, resp.nfse_xml)
     log.info("NFS-e já existia para a DPS; recuperada", extra={"id_dps": id_dps, "chave": chave})

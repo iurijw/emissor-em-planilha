@@ -348,6 +348,9 @@ def _fluxo_api_v1(api, sim) -> None:
         assert hmac.compare_digest(v1, esperado)
         assert json_.loads(r.content)["id"] == r.headers["X-Emissor-Entrega"]
         mesmas_chaves(json_.loads(r.content), docs_v1.EVENTO_WEBHOOK)
+        corpo = json_.loads(r.content)
+        if corpo["evento"] == "nota.autorizada":
+            assert (corpo["dados"]["origem_tipo"], corpo["dados"]["aba"]) == ("api", None), corpo["dados"]
     entregas = ok(api.get(f"/api/integracoes/webhooks/{wh['id']}/entregas")).json()
     assert {e["status"] for e in entregas} == {"entregue"}
     ok(api.post(f"/api/integracoes/entregas/{entregas[0]['id']}/reenviar"))
@@ -909,6 +912,20 @@ def test_aba_com_tributacao_e_nota_avulsa(api, sim, pfx_bytes, nfse_exemplo_byte
         assert doc.dps("serv/cServ/cTribNac") == c_trib and doc.el("DPS/infDPS/IBSCBS") is None
     assert len(sim.notas) == 3
 
+    # Origem da nota (webhooks e /api/v1): a aba da tabela, copiada ao criar o lote; avulsa sem aba.
+    from emissor.db import Emissao, sessao
+    from emissor.services import webhooks
+
+    assert api.put(f"/api/abas/{aba['id']}", json={"nome": "Renomeada"}).status_code == 200
+    with sessao() as s:
+        publicas = [webhooks.nota_publica(e) for e in s.exec(select(Emissao).order_by(Emissao.id))]
+    assert [(p["origem_tipo"], p["aba"]) for p in publicas] == [
+        ("tabela", {"id": aba["id"], "nome": "Retenção"}),
+        ("avulsa", None),
+        ("avulsa", None),
+    ]
+    assert all(p["origem"] == "tela" for p in publicas)
+
 
 def _regime(api, **campos) -> None:
     fiscal = api.get("/api/config").json()["fiscal"] | campos
@@ -1206,6 +1223,61 @@ def test_producao_segue_o_pacote_que_a_sefin_aceita(api, sim, pfx_bytes, nfse_ex
         antes = len(sim.dps_recebidas)
         assert _emitir(api, ids)["contagem"] == {"autorizada": 1}
         assert len(sim.dps_recebidas) == antes + 1
+
+
+def test_producao_manda_a_102_pelo_endpoint_v2(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):
+    """Na produção a 1.02 tem endpoint próprio (https://sefin.nfse.gov.br/v2, em convivência com a 1.01 em
+    /SefinNacional; gov.br, 17/12/2026): quando a Sefin só aceita a 1.02, a DPS, a consulta e o cancelamento na 1.02
+    vão por /v2. Na Produção Restrita continua um endpoint só."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from emissor.nfse import constants
+
+    monkeypatch.setattr(constants, "INICIO_NT009_PRODUCAO", datetime(2026, 1, 1, tzinfo=ZoneInfo("America/Sao_Paulo")))
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    assert api.put("/api/config", json={"ambiente": "1", "proximo_ndps_producao": 800}).status_code == 200
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    sim.pacote_producao = "v1_02"
+    sim.chamadas.clear()
+    e = _emitir(api, ids)["emissoes"][0]
+    doc = _conferir_nota(api, sim, e, documento=TOMADOR_CNPJ, valor="10.00")
+    assert doc.dps("tpAmb") == "1"
+    posts = [c for c in sim.chamadas if c.startswith("POST ") and c.endswith("/nfse")]
+    assert posts[-1] == "POST sefin.nfse.gov.br/v2/nfse"
+    assert all(c == "POST sefin.nfse.gov.br/SefinNacional/nfse" for c in posts[:-1])
+    assert etree.fromstring(sim.dps_recebidas[-1]).get("versao") == "1.02"
+    assert constants.leiaute(constants.Ambiente.PRODUCAO) == "v1_02"
+    # O servidor reiniciou (pacote de volta ao padrão): o cancelamento segue a versão da nota, não a do pacote.
+    constants.usar_pacote(constants.Ambiente.PRODUCAO, constants.LEIAUTE_NT009)
+    sim.chamadas.clear()
+    r = api.post(f"/api/emissoes/{e['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor digitado errado"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelada"
+    assert [etree.fromstring(p).get("versao") for p in sim.pedidos_recebidos] == ["1.02"]
+    assert f"POST sefin.nfse.gov.br/v2/nfse/{e['chave_acesso']}/eventos" in sim.chamadas
+
+
+def test_pacote_de_partida_da_producao_pela_variavel(monkeypatch):
+    from emissor.nfse.constants import LEIAUTE_NT009, pacote_de_partida_producao
+
+    assert pacote_de_partida_producao() == LEIAUTE_NT009
+    monkeypatch.setenv("EMISSOR_LEIAUTE_PRODUCAO", "v1_02")
+    assert pacote_de_partida_producao() == "v1_02"
+    monkeypatch.setenv("EMISSOR_LEIAUTE_PRODUCAO", "qualquer")
+    assert pacote_de_partida_producao() == LEIAUTE_NT009
+
+
+def test_endpoint_da_sefin_por_versao():
+    from emissor.nfse.client import versao_do_xml
+    from emissor.nfse.constants import Ambiente
+
+    assert Ambiente.PRODUCAO.sefin_url_da_versao("1.02") == "https://sefin.nfse.gov.br/v2"
+    assert Ambiente.PRODUCAO.sefin_url_da_versao("1.01") == "https://sefin.nfse.gov.br/SefinNacional"
+    assert Ambiente.PRODUCAO.sefin_url_da_versao(None) == "https://sefin.nfse.gov.br/SefinNacional"
+    assert Ambiente.HOMOLOGACAO.sefin_url_da_versao("1.02") == Ambiente.HOMOLOGACAO.sefin_url
+    assert versao_do_xml(b'<DPS versao="1.02"/>') == "1.02"
+    assert versao_do_xml(b"nao e xml") is None and versao_do_xml(None) is None
 
 
 def test_recusa_de_esquema_em_todos_os_pacotes(api, sim, pfx_bytes, nfse_exemplo_bytes, monkeypatch):

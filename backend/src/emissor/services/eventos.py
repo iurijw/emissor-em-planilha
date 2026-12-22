@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from lxml import etree
 from sqlmodel import select
 
 from emissor import config, empresas
@@ -215,8 +216,9 @@ def cancelar(
     amb = Ambiente(e.ambiente)
     kw = {"dormir": dormir} if dormir else {}
     dh_evento = agora_emissao()
-    # Versão do pedido: a do pacote em uso no ambiente (1.02 depois que a Sefin recusou a DPS nos outros, NT 009).
-    versao = versao_do_leiaute(leiaute(amb))
+    # Versão do pedido: a da própria nota (na produção a 1.02 tem endpoint próprio, e o da 1.01 recusa a chave nova com
+    # letras, E2406); sem o XML, a do pacote em uso no ambiente (1.02 depois de um E1235 nos outros, NT 009).
+    versao = _versao_da_nota(e) or versao_do_leiaute(leiaute(amb))
     with bind_context(emissao_id=e.id):
         _, pedido = _pedido_cancelamento(cert, e, autor, amb, c_motivo, x_motivo, dh_evento, versao)
         log.info("pedido de cancelamento", extra={"chave": e.chave_acesso, "c_motivo": c_motivo, "ambiente": amb.name})
@@ -265,6 +267,21 @@ def cancelar(
         webhooks.notificar_emissao(e.id, "nota.cancelada")
     aviso = "O cancelamento já estava registrado na Sefin; situação atualizada." if resultado.recuperado else None
     return ResultadoCancelamento(_carregar_emissao(e.id), aviso)
+
+
+def _versao_da_nota(e: Emissao) -> str | None:
+    """Versão do leiaute da NFS-e (1.01 ou 1.02): pela chave (letras nas posições 46-49 só existem na 1.02) ou pelo
+    atributo ``versao`` do XML guardado. None se não der para saber."""
+    if e.chave_acesso and not e.chave_acesso.isdigit():
+        return "1.02"
+    caminho = arquivos.absoluto(e.xml_path)
+    if caminho is None or not caminho.is_file():
+        return None
+    try:
+        versao = etree.parse(str(caminho)).getroot().get("versao")
+    except (OSError, etree.XMLSyntaxError):
+        return None
+    return versao if versao in ("1.01", "1.02") else None
 
 
 def _pedido_cancelamento(cert, e: Emissao, autor, amb, c_motivo, x_motivo, dh_evento, versao) -> tuple[str, bytes]:

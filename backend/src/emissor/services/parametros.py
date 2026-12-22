@@ -6,7 +6,7 @@ alíquota (``SefinClient.aliquota_municipal``) diz antes se o serviço está lá
 
 É só um aviso: nunca bloqueia a emissão nem as configurações, e qualquer falha (sem certificado, ADN fora do ar,
 resposta que não se entende) vira "não conferido". O formato da consulta não tem documentação oficial publicada
-(ver CLAUDE.md, "Código do serviço e tela de tributação"). O resto do que a prefeitura cadastrou (retenções,
+(ver docs/desenvolvimento/tributacao.md, "Código do serviço e tela de tributação"). O resto do que a prefeitura cadastrou (retenções,
 regimes especiais, alíquotas, benefício) está em ``regras_prefeitura``.
 """
 

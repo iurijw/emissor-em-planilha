@@ -172,10 +172,14 @@ export function CampoMunicipio(props: {
   );
 }
 
-/** Exportação ou serviço no exterior pedem o grupo de comércio exterior (E0330): entra com os valores mais comuns e
- * sai inteiro quando deixa de valer. */
-function comComex(t: DadosTributacao): DadosTributacao {
-  if (t.trib_issqn !== "3" && t.c_pais_prestacao == null)
+/** Tributação com o grupo de comércio exterior para um tomador no exterior, também na operação tributável (com ISS):
+ * marcada pela moeda preenchida. */
+const tomadorNoExterior = (t: DadosTributacao) => t.comex_tp_moeda != null;
+
+/** Exportação, serviço no exterior ou tomador no exterior pedem o grupo de comércio exterior (E0330): entra com os
+ * valores mais comuns e sai inteiro quando deixa de valer. */
+function comComex(t: DadosTributacao, tomadorFora = tomadorNoExterior(t)): DadosTributacao {
+  if (t.trib_issqn !== "3" && t.c_pais_prestacao == null && !tomadorFora)
     return {
       ...t,
       comex_md_prestacao: null,
@@ -789,6 +793,7 @@ export function CamposTributacao({
     );
   const noExterior = valor.c_pais_prestacao != null;
   const exportacao = valor.trib_issqn === "3" || noExterior;
+  const comercioExterior = exportacao || tomadorNoExterior(valor);
   const [beneficioEmReais, setBeneficioEmReais] = useState(!!valor.v_red_bcbm);
   // Ao trocar o serviço, um NBS que não é dele dá lugar ao único NBS do serviço novo (ou fica para escolher).
   const servicoTrocado = useRef<string | null>(null);
@@ -882,6 +887,18 @@ export function CamposTributacao({
             }
             ajuda={noExterior ? "A nota sai com o país no lugar do município e com os dados de comércio exterior." : undefined}
           />
+          {!exportacao && (
+            <Pergunta
+              texto="O tomador fica no exterior?"
+              sim={tomadorNoExterior(valor)}
+              onChange={(sim) => onChange(comComex(valor, sim))}
+              ajuda={
+                tomadorNoExterior(valor)
+                  ? "Serviço prestado no Brasil, com ISS, para quem não tem CNPJ/CPF. A nota leva os dados de comércio exterior; o país, o NIF e o endereço vêm de cada nota (na tabela, das colunas do exterior)."
+                  : undefined
+              }
+            />
+          )}
           {noExterior ? (
             <Selecao
               rotulo="País da prestação do serviço"
@@ -962,7 +979,7 @@ export function CamposTributacao({
               onChange={(v) => mudarTribIssqn(v ?? "2")}
               ajuda={
                 valor.trib_issqn === "3"
-                  ? "A exportação sai só pela nota avulsa, que pede o valor na moeda estrangeira."
+                  ? "Na tabela, as colunas do exterior aparecem na aba desta tributação, com o valor na moeda estrangeira."
                   : undefined
               }
             />
@@ -1039,7 +1056,7 @@ export function CamposTributacao({
         <SituacaoPrefeitura consulta={prefeitura} />
       </section>
 
-      {exportacao && (
+      {comercioExterior && (
         <section>
           <h3 className="secao-titulo">Comércio exterior</h3>
           <div className="grade-form">

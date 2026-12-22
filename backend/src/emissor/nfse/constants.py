@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -13,6 +14,10 @@ VERSAO_LEIAUTE = "1.01"
 # Faixas de série da DPS por canal de emissão (fora da faixa → rejeição E0010).
 SERIE_API_MIN = 1
 SERIE_API_MAX = 49999
+
+# Endpoint da Sefin para o leiaute 1.02 na produção (gov.br, "APIs - Prod. Restrita e Produção": "Ambiente 2 · v1.02
+# (Releases 1, 2 e 3)" https://sefin.nfse.gov.br/v2/docs/index), em convivência com o da 1.01.
+SEFIN_URL_V102_PRODUCAO = "https://sefin.nfse.gov.br/v2"
 
 URL_CONSULTA_PUBLICA = "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave={chave}"
 
@@ -29,6 +34,13 @@ class Ambiente(StrEnum):
             Ambiente.PRODUCAO: "https://sefin.nfse.gov.br/SefinNacional",
             Ambiente.HOMOLOGACAO: "https://sefin.producaorestrita.nfse.gov.br/SefinNacional",
         }[self]
+
+    def sefin_url_da_versao(self, versao: str | None) -> str:
+        """Endpoint da Sefin para um documento na ``versao`` do leiaute. Na produção a 1.02 tem endpoint próprio
+        (``/v2``, em convivência com a 1.01); na Produção Restrita as duas versões vão pelo mesmo."""
+        if versao == "1.02" and self is Ambiente.PRODUCAO:
+            return SEFIN_URL_V102_PRODUCAO
+        return self.sefin_url
 
     @property
     def adn_url(self) -> str:
@@ -65,6 +77,11 @@ class Ambiente(StrEnum):
 # nem o XSD; integradores relatam E1235 sobre o atributo ``versao`` nos endpoints atuais (na Produção Restrita desde
 # 07/12), e a produção ainda aceitava a 1.01 em 08/12. Por isso a 1.02 (``v1_02``, cópia do pacote de 24/11 com
 # ``versao="1.02"``) entra só como mais um pacote a tentar depois de um E1235, nos dois ambientes.
+# Em 17/12/2026 o gov.br já tinha o pacote oficial da 1.02 (esquemas-xsd-v1.02-20261208, igual ao da Produção Restrita)
+# e, na página "APIs - Prod. Restrita e Produção", os endpoints da 1.02 em produção (``SEFIN_URL_V102_PRODUCAO``), em
+# convivência com a 1.01 e sem data de fim; a Produção Restrita tem um endpoint só para as duas versões. Conferido com
+# GET na Sefin no mesmo dia: /v2 responde as mesmas rotas (Swagger com servers "/v2/") e a produção ainda aceitava a
+# 1.01 no endpoint de sempre. A 1.02 continua só como pacote a tentar depois de um E1235.
 LEIAUTE_ANTERIOR = "v1_01"
 LEIAUTE_NT009 = "v1_01_nt009"
 LEIAUTE_NT009_20261124 = "v1_01_nt009_20261124"
@@ -74,6 +91,18 @@ LEIAUTES_NT009 = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_V102)
 LEIAUTES_PRODUCAO = (LEIAUTE_NT009, LEIAUTE_NT009_20261124, LEIAUTE_ANTERIOR, LEIAUTE_V102)
 # Pacote da produção para DPS com dhEmi desde 01/12 (pode virar o anterior se a Sefin ainda não tiver trocado).
 LEIAUTE_NT009_PRODUCAO = LEIAUTE_NT009
+
+
+# Teste: ``EMISSOR_LEIAUTE_PRODUCAO`` (uma pasta de ``LEIAUTES_PRODUCAO``) troca o pacote de partida da produção, para
+# conferir um pacote antes de a Sefin exigi-lo (ex.: ``v1_02`` na instância de testes, 17/12/2026). Os outros continuam
+# como alternativa num E1235.
+def pacote_de_partida_producao(padrao: str = LEIAUTE_NT009) -> str:
+    """Pacote de partida da produção: o de ``EMISSOR_LEIAUTE_PRODUCAO``, se for um de ``LEIAUTES_PRODUCAO``."""
+    valor = os.environ.get("EMISSOR_LEIAUTE_PRODUCAO", "")
+    return valor if valor in LEIAUTES_PRODUCAO else padrao
+
+
+LEIAUTE_NT009_PRODUCAO = pacote_de_partida_producao()
 INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo"))
 LEIAUTE_NT009_HOMOLOGACAO = LEIAUTE_NT009_20261124
 

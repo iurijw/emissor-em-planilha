@@ -5,7 +5,7 @@
   prefixos (E1228).
 - Canonicalização exclusiva, igual à usada pela própria Sefin nos XMLs de retorno.
   Se a homologação rejeitar a assinatura, trocar ``C14N`` para
-  ``CanonicalizationMethod.CANONICAL_XML_1_0`` e registrar em CLAUDE.md.
+  ``CanonicalizationMethod.CANONICAL_XML_1_0`` e registrar em docs/desenvolvimento/decisoes.md.
 """
 
 from __future__ import annotations

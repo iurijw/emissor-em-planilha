@@ -194,6 +194,8 @@ class LinhaTabela(SQLModel, table=True):
     descricao: str = ""
     # Locação de imóvel (99.03): imóvel, copropriedade, vencimento e parcelas fora da base (nfse/locacao.py)
     locacao_json: str | None = None
+    # Tomador no exterior e valor na moeda estrangeira (nfse/exterior.py, CAMPOS), como digitados
+    exterior_json: str | None = None
     # Colunas opcionais (escondidas por padrão na tela): informações complementares da nota (xInfComp) e competência
     # como digitada ("15/11/2026", "11/2026", "15"; vazia = dia da emissão)
     info_adicional: str | None = None
@@ -203,6 +205,9 @@ class LinhaTabela(SQLModel, table=True):
 
     def locacao(self) -> dict[str, Any] | None:
         return json.loads(self.locacao_json) if self.locacao_json else None
+
+    def exterior(self) -> dict[str, Any] | None:
+        return json.loads(self.exterior_json) if self.exterior_json else None
 
 
 class Lote(SQLModel, table=True):
@@ -221,6 +226,9 @@ class Emissao(SQLModel, table=True):
     empresa_id: int | None = Field(default=None, index=True)
     lote_id: str | None = Field(default=None, index=True)
     linha_id: int | None = Field(default=None, index=True)
+    # Aba da tabela de onde a nota saiu (cópia ao criar o lote; None = nota avulsa, API, conector ou nota antiga)
+    aba_id: int | None = None
+    aba_nome: str | None = None
     ambiente: str
     # pendente | processando | autorizada | rejeitada | erro | nao_enviada | cancelada | substituida
     status: str = Field(default="pendente", index=True)

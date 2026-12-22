@@ -98,14 +98,16 @@ const TEMA_ESCURO: Partial<Theme> = {
 };
 const MONO = "'Martian Mono Variable', Consolas, monospace";
 
-// Colunas do imóvel (só na aba com tributação de locação, 99.03): "loc:<chave>", depois das de sempre.
-type LocId = `loc:${string}`;
+// Colunas de um grupo, depois das de sempre: as do imóvel ("loc:<chave>", só na aba com tributação de locação, 99.03)
+// e as do tomador no exterior ("ext:<chave>", na aba de exportação ou quando alguma linha as usa).
+type LocId = `loc:${string}` | `ext:${string}`;
 // Colunas opcionais (escondidas por padrão; o botão "Colunas" liga): entram antes de "Última emissão" até o usuário
 // arrastá-las para outro lugar.
 type OptId = ColunaOpcional;
 type ColId = ColunaTabela | LocId | OptId;
 type Coluna = GridColumn & { id: ColId };
-const ehLoc = (id: ColId): id is LocId => id.startsWith("loc:");
+const ehLoc = (id: ColId): id is LocId => id.startsWith("loc:") || id.startsWith("ext:");
+const grupoDe = (id: LocId): "locacao" | "exterior" => (id.startsWith("ext:") ? "exterior" : "locacao");
 // Ordem de fábrica; cada usuário pode arrastar os títulos para outra (fica nas preferências dele).
 const COLUNAS_PADRAO: Coluna[] = [
   { id: "nome", title: "Nome do cliente", width: 300 },
@@ -156,6 +158,23 @@ const COLUNAS_LOCACAO: { chave: string; title: string; width: number; numero?: b
   { chave: "outras", title: "Outras parcelas", width: 130, numero: true, exemplo: ["", ""] },
   { chave: "outras_descricao", title: "Descrição das outras parcelas", width: 220, exemplo: ["", ""] },
 ];
+// Tomador no exterior: mesmas chaves e títulos da planilha (emissor/nfse/exterior.py, CAMPOS). O nome continua na
+// coluna "Nome do cliente" e o CNPJ/CPF fica vazio.
+const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero?: boolean; exemplo: [string, string] }[] = [
+  { chave: "c_pais", title: "País do tomador", width: 150, exemplo: ["Estados Unidos", "PT"] },
+  { chave: "nif", title: "NIF do tomador", width: 150, exemplo: ["98-7654321", "509876543"] },
+  { chave: "c_nao_nif", title: "Motivo sem NIF", width: 140, exemplo: ["", ""] },
+  { chave: "v_serv_moeda", title: "Valor na moeda estrangeira", width: 190, numero: true, exemplo: ["90,00", "420,00"] },
+  { chave: "logradouro", title: "Endereço no exterior", width: 220, exemplo: ["5th Avenue", "Rua Augusta"] },
+  { chave: "numero", title: "Número no exterior", width: 140, exemplo: ["100", "25"] },
+  { chave: "complemento", title: "Complemento no exterior", width: 170, exemplo: ["Suite 12", ""] },
+  { chave: "bairro", title: "Bairro no exterior", width: 160, exemplo: ["Manhattan", "Baixa"] },
+  { chave: "cidade", title: "Cidade no exterior", width: 160, exemplo: ["New York", "Lisboa"] },
+  { chave: "estado", title: "Estado/província", width: 140, exemplo: ["NY", "Lisboa"] },
+  { chave: "c_end_post", title: "Código postal", width: 130, exemplo: ["10001", "1100-048"] },
+];
+const COLUNAS_EXTERIOR: Coluna[] = COLUNAS_DO_EXTERIOR.map((c) => ({ id: `ext:${c.chave}` as LocId, title: c.title, width: c.width }));
+const temTomadorExterior = (ln: Linha) => !!ln.exterior && Object.entries(ln.exterior).some(([k, v]) => k !== "v_serv_moeda" && !!v);
 // Locação de bens móveis (99.04.01): mesmas chaves e títulos de emissor/nfse/bens_moveis.py (CAMPOS). Vários bens na
 // mesma nota vão separados por ";", na mesma ordem nas três colunas.
 const COLUNAS_BENS: typeof COLUNAS_LOCACAO = [
@@ -180,17 +199,17 @@ const OBRIGATORIAS = new Set<ColId>([
   "descricao",
   ...[...COLUNAS_LOCACAO, ...COLUNAS_BENS].filter((c) => c.obrigatorio).map((c) => `loc:${c.chave}` as LocId),
 ]);
-const NUMERICAS_LOC = new Set(COLUNAS_LOCACAO.filter((c) => c.numero).map((c) => c.chave));
+const NUMERICAS_LOC = new Set([...COLUNAS_LOCACAO, ...COLUNAS_DO_EXTERIOR].filter((c) => c.numero).map((c) => c.chave));
 const SUBITEM_LOCACAO = "9903";
 const SERVICO_BENS_MOVEIS = "990401";
 
-const textoLoc = (ln: Linha, id: LocId) => ln.locacao?.[id.slice(4)] ?? "";
-const mesmaLocacao = (a: Linha, b: Linha) => {
-  const x = a.locacao ?? {};
-  const y = b.locacao ?? {};
+const textoLoc = (ln: Linha, id: LocId) => ln[grupoDe(id)]?.[id.slice(4)] ?? "";
+const mesmoGrupo = (x: Record<string, string>, y: Record<string, string>) => {
   const chaves = new Set([...Object.keys(x), ...Object.keys(y)]);
   return [...chaves].every((k) => (x[k] ?? "") === (y[k] ?? ""));
 };
+const mesmaLocacao = (a: Linha, b: Linha) =>
+  mesmoGrupo(a.locacao ?? {}, b.locacao ?? {}) && mesmoGrupo(a.exterior ?? {}, b.exterior ?? {});
 
 /** Colunas na ordem salva pelo usuário (lista incompleta ou com coluna desconhecida = ordem de fábrica). */
 // Ordem completa das colunas de sempre e das opcionais (mesmo escondidas, para guardar o lugar delas). Lista salva
@@ -223,16 +242,17 @@ function aplicarValor(ln: LinhaLocal, col: ColId, texto: string): LinhaLocal {
   if (ehOpt(col)) return { ...ln, [col]: texto.trim() };
   if (ehLoc(col)) {
     const chave = col.slice(4);
-    const locacao = { ...(ln.locacao ?? {}) };
+    const grupo = grupoDe(col);
+    const dados = { ...(ln[grupo] ?? {}) };
     let t = texto.trim();
-    // Conta nas colunas de valor do imóvel ("=180+45"): fica o resultado, escrito como no Brasil.
+    // Conta nas colunas de valor ("=180+45"): fica o resultado, escrito como no Brasil.
     if (t.startsWith("=") && NUMERICAS_LOC.has(chave)) {
       const r = parseValor(t);
       if (r) t = Number(r).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-    if (t) locacao[chave] = t;
-    else delete locacao[chave];
-    return { ...ln, locacao: Object.keys(locacao).length ? locacao : null };
+    if (t) dados[chave] = t;
+    else delete dados[chave];
+    return { ...ln, [grupo]: Object.keys(dados).length ? dados : null };
   }
   return ln;
 }
@@ -377,6 +397,15 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       : servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao))
         ? "imovel"
         : null;
+  // Aba de exportação, de serviço prestado no exterior ou de tomador no exterior: a grade ganha as colunas do exterior.
+  const tributacaoDaAba = aba?.tributacao_id
+    ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados
+    : tributacoesQ.data?.padrao;
+  const abaDeExterior =
+    tributacaoDaAba?.trib_issqn === "3" ||
+    tributacaoDaAba?.c_pais_prestacao != null ||
+    tributacaoDaAba?.comex_tp_moeda != null ||
+    (!!aba && linhas.some((l) => l.exterior));
   const ORDEM = useMemo(() => ordemCompleta(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
   const ordemColunasRef = useRef(ORDEM);
   ordemColunasRef.current = ORDEM;
@@ -401,10 +430,15 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     const opc = new Map<ColId, Coluna>(COLUNAS_OPCIONAIS.map(({ explicacao: _e, ...c }) => [c.id, c]));
     const base = ORDEM.filter((id) => !ehOpt(id) || opcionaisVisiveis.includes(id)).map((id) => POR_ID.get(id) ?? opc.get(id)!);
     const fim = base.at(-1)?.id === "situacao" ? base.length - 1 : base.length;
-    const todas = [...base.slice(0, fim), ...(abaDeLocacao === "moveis" ? COLUNAS_MOVEIS : abaDeLocacao ? COLUNAS_IMOVEL : []), ...base.slice(fim)];
+    const todas = [
+      ...base.slice(0, fim),
+      ...(abaDeExterior ? COLUNAS_EXTERIOR : []),
+      ...(abaDeLocacao === "moveis" ? COLUNAS_MOVEIS : abaDeLocacao ? COLUNAS_IMOVEL : []),
+      ...base.slice(fim),
+    ];
     // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
     return todas.map((c) => (larguras[c.id] ? { ...c, width: larguras[c.id], grow: undefined } : c));
-  }, [ORDEM, abaDeLocacao, larguras, opcionaisVisiveis]);
+  }, [ORDEM, abaDeLocacao, abaDeExterior, larguras, opcionaisVisiveis]);
   colunasRef.current = COLUNAS;
 
   const clientesQ = useQuery({ queryKey: ["clientes"], queryFn: () => api.get<Cliente[]>("/api/clientes") });
@@ -469,7 +503,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         fila.current = fila.current.then(async () => {
           try {
             const r = await api.put<{ linhas: Linha[] }>(`/api/tabela${destino ? `?aba_id=${destino}` : ""}`, {
-              linhas: estado.map(({ id, nome, documento, valor, valor_conta, descricao, locacao, info_adicional, competencia, ultima_emissao }) => ({
+              linhas: estado.map(({ id, nome, documento, valor, valor_conta, descricao, locacao, exterior, info_adicional, competencia, ultima_emissao }) => ({
                 id,
                 nome,
                 documento,
@@ -477,6 +511,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
                 valor_conta: valor_conta ?? null,
                 descricao,
                 locacao: locacao ?? null,
+                exterior: exterior ?? null,
                 info_adicional: info_adicional ?? "",
                 competencia: competencia ?? "",
                 ultima_emissao_id: ultima_emissao?.id ?? null,
@@ -628,13 +663,20 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       }
       if (id === "documento") {
         const invalido = ln.documento !== "" && !documentoValido(ln.documento);
+        // Tomador no exterior: sem CNPJ/CPF ("no exterior" apagado, como um exemplo); com os dois, a linha dá erro.
+        const noExterior = ln.documento === "" && temTomadorExterior(ln);
         return {
           kind: GridCellKind.Text,
           data: ln.documento,
-          displayData: formatarDocumento(ln.documento),
+          displayData: noExterior ? "no exterior" : formatarDocumento(ln.documento),
           copyData: formatarDocumento(ln.documento),
           allowOverlay: true,
-          themeOverride: { fontFamily: MONO, baseFontStyle: "12px", ...(invalido ? erroCelula : {}) },
+          themeOverride: {
+            fontFamily: MONO,
+            baseFontStyle: "12px",
+            ...(noExterior ? { textDark: cores.grafiteClaro } : {}),
+            ...(invalido ? erroCelula : {}),
+          },
         };
       }
       if (id === "valor") {
@@ -965,7 +1007,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const itensExportar: ItemMenu[] = [
     { icone: "excel", rotulo: "Exportar Excel", detalhe: "arquivo .xlsx", acao: () => exportar("xlsx") },
     { icone: "texto", rotulo: "Exportar CSV", detalhe: "texto separado por ponto e vírgula", acao: () => exportar("csv") },
-    { icone: "modelo", rotulo: "Baixar modelo em branco", detalhe: "as colunas desta aba, para preencher", acao: () => baixarModelo(abaDeLocacao, opcionaisVisiveis) },
+    { icone: "modelo", rotulo: "Baixar modelo em branco", detalhe: "as colunas desta aba, para preencher", acao: () => baixarModelo(abaDeLocacao, opcionaisVisiveis, abaDeExterior) },
   ];
   // Coluna escondida com valor preenchido continua indo para a nota: o botão Colunas avisa com um ponto.
   const escondidasComValor = COLUNAS_OPCIONAIS.some((c) => !opcionaisVisiveis.includes(c.id) && linhas.some((l) => !!l[c.id]));
@@ -1188,6 +1230,12 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         <span className="legenda-obrigatorio">
           <b aria-hidden="true">*</b> Obrigatório{abaDeLocacao ? LEGENDA_LOCACAO[abaDeLocacao] : ""}.
         </span>{" "}
+        {abaDeExterior && (
+          <>
+            Tomador no exterior: deixe o CNPJ/CPF vazio e preencha o país, o NIF (ou o motivo sem NIF: 1 dispensado, 2 não
+            exigido), o endereço no exterior e o valor na moeda da tributação.{" "}
+          </>
+        )}
         Selecione várias células arrastando ou com <kbd>Shift</kbd>, digite e tecle <kbd>Enter</kbd> para aplicar o valor a todas.
         Cole direto do Excel com <kbd>Ctrl</kbd>+<kbd>V</kbd>, desfaça com <kbd>Ctrl</kbd>+<kbd>Z</kbd> (refaça com
         <kbd>Ctrl</kbd>+<kbd>Y</kbd>), arraste o canto da seleção para repetir valores e use
@@ -1229,6 +1277,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         <Importar
           abaId={abaId}
           locacao={abaDeLocacao}
+          exterior={abaDeExterior}
           fechar={() => setImportar(false)}
           opcionais={opcionaisVisiveis}
           concluido={(ls) => {
@@ -1346,6 +1395,10 @@ const EXEMPLO_ALUGUEL: [string, string, string, string][] = [
   ["Padaria Pão Dourado Ltda", "11.222.333/0001-81", "2.500,00", "Aluguel de {mes_anterior}/{ano_mes_anterior} - Rua das Flores, 120"],
   ["Maria da Silva", "529.982.247-25", "1.200,00", "Aluguel de {mes_anterior}/{ano_mes_anterior} - Av. Rio Branco, 45 (50%)"],
 ];
+const EXEMPLO_EXTERIOR: [string, string, string, string][] = [
+  ["EXAMPLE CONSULTING LLC", "", "500,00", "Consultoria em {mes}/{ano}"],
+  ["Exemplo Serviços Lda", "", "2.300,00", "Desenvolvimento de sistema - {mes}/{ano}"],
+];
 // Títulos iguais aos da exportação (o mesmo arquivo exportado volta pela importação).
 const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] = [
   { titulo: "Nome do cliente" },
@@ -1355,18 +1408,22 @@ const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] =
 ];
 
 /** Colunas e linhas de exemplo do modelo: as de sempre e, na aba de aluguel, as do imóvel. */
-function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = []) {
+function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
   const campos = camposLocacao(locacao);
   const titulos = [
     ...TITULOS_BASE,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) => ({ titulo: c.title, obrigatorio: false, num: false })),
+    ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => ({ titulo: c.title, obrigatorio: false, num: c.numero })) : []),
     ...campos.map((c) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero })),
   ];
-  const linhas = (locacao === "moveis" ? EXEMPLO_BENS : locacao ? EXEMPLO_ALUGUEL : EXEMPLO_IMPORTAR).map((l, i) => [
+  const base =
+    locacao === "moveis" ? EXEMPLO_BENS : locacao ? EXEMPLO_ALUGUEL : exterior ? EXEMPLO_EXTERIOR : EXEMPLO_IMPORTAR;
+  const linhas = base.map((l, i) => [
     ...l,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) =>
       c.id === "competencia" ? ["", "30/11/2026"][i] ?? "" : ["", "Contrato 2026/015"][i] ?? "",
     ),
+    ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => (locacao ? "" : c.exemplo[i])) : []),
     ...campos.map((c) => c.exemplo[i]),
   ]);
   return { titulos, linhas };
@@ -1375,13 +1432,20 @@ function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = []) {
 const letraColuna = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letraColuna(Math.floor(i / 26) - 1) + letraColuna(i % 26));
 
 /** Modelo em CSV (separado por ";", com BOM para o Excel abrir os acentos), com as mesmas colunas da prévia. */
-function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = []) {
-  const { titulos, linhas } = modeloImportar(locacao, opcionais);
+function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
+  const { titulos, linhas } = modeloImportar(locacao, opcionais, exterior);
   const tabela = [titulos.map((t) => t.titulo), ...linhas];
   const csv = "\ufeff" + tabela.map((l) => l.map((c) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = locacao === "moveis" ? "modelo-notas-locacao-de-bens.csv" : locacao ? "modelo-notas-aluguel.csv" : "modelo-notas.csv";
+  a.download =
+    locacao === "moveis"
+      ? "modelo-notas-locacao-de-bens.csv"
+      : locacao
+        ? "modelo-notas-aluguel.csv"
+        : exterior
+          ? "modelo-notas-exterior.csv"
+          : "modelo-notas.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1389,17 +1453,19 @@ function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = []) {
 function Importar({
   abaId,
   locacao,
+  exterior,
   opcionais,
   fechar,
   concluido,
 }: {
   abaId: number | null;
   locacao: TipoLocacao;
+  exterior: boolean;
   opcionais: OptId[];
   fechar: () => void;
   concluido: (l: Linha[]) => void;
 }) {
-  const modelo = modeloImportar(locacao, opcionais);
+  const modelo = modeloImportar(locacao, opcionais, exterior);
   const [modo, setModo] = useState<"substituir" | "acrescentar">("substituir");
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -1434,7 +1500,7 @@ function Importar({
           : locacao
             ? " (esta aba é de aluguel: entram também as colunas do imóvel)"
             : ""}
-        :
+        {exterior ? " (esta aba é de exportação: entram também as colunas do tomador no exterior, com o CNPJ/CPF vazio)" : ""}:
       </p>
       <div className="importar__exemplo" role="region" aria-label="Exemplo de planilha" tabIndex={0}>
         <table>
@@ -1460,8 +1526,8 @@ function Importar({
                 </td>
               ))}
             </tr>
-            {modelo.linhas.map((l) => (
-              <tr key={l[1]}>
+            {modelo.linhas.map((l, n) => (
+              <tr key={n}>
                 {l.map((c, i) => (
                   <td key={i} className={modelo.titulos[i].num ? (i === 1 ? "num" : "num importar__valor") : undefined}>
                     {c}
@@ -1478,7 +1544,7 @@ function Importar({
         </span>{" "}
         A linha de títulos é opcional (sem ela, vale a ordem acima{locacao ? ", só para as 4 primeiras colunas" : ""}). O nome pode ficar vazio: o
         sistema busca pelo CNPJ.{" "}
-        <button type="button" className="btn-texto" onClick={() => baixarModelo(locacao, opcionais)}>
+        <button type="button" className="btn-texto" onClick={() => baixarModelo(locacao, opcionais, exterior)}>
           Baixar modelo
         </button>
       </p>

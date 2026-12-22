@@ -1,5 +1,5 @@
 {
-"fonte": "Banco Central do Brasil, tabela de moedas do PTAX (consulta de 12/11/2026)",
+"fonte": "Banco Central do Brasil, tabela de moedas do PTAX (consulta de 12/11/2026); Real (790, vigente desde 30/06/1994) acrescentado da mesma tabela, porque a lista de cotações não traz a moeda nacional",
 "moedas": [
 {
 "codigo": "005",
@@ -600,6 +600,11 @@
 "codigo": "785",
 "sigla": "ZAR",
 "nome": "Rand sul-africano"
+},
+{
+"codigo": "790",
+"sigla": "BRL",
+"nome": "Real"
 },
 {
 "codigo": "795",
