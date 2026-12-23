@@ -7,6 +7,13 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.32.0 (23/12/2026)
+
+- Aluguel de equipamentos: notas de locação de bens móveis pela planilha e pela nota avulsa, com busca do código NCM.
+- Bens: página nova para cadastrar os imóveis e equipamentos que você aluga. Na planilha, basta o nome do bem.
+- Aluguel de imóveis: brasileiros e estrangeiros na mesma aba, sem repetir o valor quando a moeda é o Real.
+- Tabela: na linha de cliente do exterior, as células obrigatórias que faltam aparecem marcadas.
+
 ## 0.31.0 (18/12/2026)
 
 - Tributações: a tributação normal, com ISS, também serve para tomador no exterior. Marque "O tomador fica no exterior?" e preencha o comércio exterior; na tabela aparecem as colunas do exterior.
