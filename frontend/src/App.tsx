@@ -300,7 +300,9 @@ export function App({ sessao, usuario }: { sessao: Sessao; usuario: UsuarioSessa
       <header className="topo" ref={topoRef}>
         <a className="marca" href="#/emitir">
           <Logo />
-          <span className="marca__nome">Emissor em Planilha</span>
+          <span className="marca__nome marca__nome--duas">
+            Emissor <small>em planilha</small>
+          </span>
         </a>
         <nav className="nav" aria-label="Seções">
           {rotas.map((r) => (

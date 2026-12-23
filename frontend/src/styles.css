@@ -107,6 +107,9 @@ a { color: var(--azul-texto); }
 .marca { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--tinta); }
 .marca .logo { flex: none; }
 .marca span { font: 700 1.0625rem/1 var(--f-ui); font-stretch: 125%; letter-spacing: -0.01em; white-space: nowrap; }
+/* Nome em duas linhas: ocupa metade da largura no cabeçalho, e as seções cabem com o nome em janelas menores. */
+.marca .marca__nome--duas { display: flex; flex-direction: column; gap: 3px; }
+.marca__nome--duas small { font: 500 0.75rem/1 var(--f-ui); font-stretch: 100%; letter-spacing: 0; color: var(--grafite); }
 .nav { display: flex; gap: 4px; height: 100%; }
 .nav a {
   display: flex; align-items: center; padding: 0 14px; height: 100%; white-space: nowrap;
