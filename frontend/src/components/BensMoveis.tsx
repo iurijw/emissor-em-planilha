@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { ehEnter } from "../ui";
+import { EscolherBem } from "./EscolherBem";
 
 /**
  * Locação de bens móveis (subitem 99.04.01, grupo IBSCBS/bensMoveis da NT 009): cada bem tem o NCM, a descrição e a
@@ -24,8 +25,8 @@ interface ItemNcm {
   descricao: string;
 }
 
-const digitos = (t: string) => t.replace(/[\s.]/g, "");
-const formatarNcm = (c: string) => (c.length === 8 ? `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}` : c);
+export const digitosNcm = (t: string) => t.replace(/[\s.]/g, "");
+export const formatarNcm = (c: string) => (c.length === 8 ? `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}` : c);
 const partes = (t: string | undefined) => (t ?? "").split(";").map((p) => p.trim());
 
 /** Bens de dados da cópia de uma nota ou da planilha (chaves ncm, bem e quantidade). */
@@ -43,7 +44,7 @@ export function faltaNosBens(bens: BemMovel[]): string[] {
   if (!bens.some((b) => b.ncm.trim())) return ["NCM do bem locado"];
   bens.forEach((b, i) => {
     const n = bens.length > 1 ? ` do ${i + 1}º bem` : " do bem";
-    if (!/^\d{8}$/.test(digitos(b.ncm))) falta.push(`NCM${n} (8 dígitos)`);
+    if (!/^\d{8}$/.test(digitosNcm(b.ncm))) falta.push(`NCM${n} (8 dígitos)`);
     const q = Number(b.quantidade.trim() || "1");
     if (!Number.isInteger(q) || q < 1 || q > 999) falta.push(`quantidade${n} (de 1 a 999)`);
   });
@@ -53,13 +54,13 @@ export function faltaNosBens(bens: BemMovel[]): string[] {
 /** Corpo para o servidor: as três chaves, com os bens separados por ";". Descrição vazia = a da tabela NCM. */
 export function corpoBens(bens: BemMovel[]): Record<string, string> {
   const usados = bens.filter((b) => b.ncm.trim());
-  const corpo: Record<string, string> = { ncm: usados.map((b) => digitos(b.ncm)).join("; ") };
+  const corpo: Record<string, string> = { ncm: usados.map((b) => digitosNcm(b.ncm)).join("; ") };
   if (usados.some((b) => b.bem.trim())) corpo.bem = usados.map((b) => b.bem.trim().replace(/;/g, ",")).join("; ");
   corpo.quantidade = usados.map((b) => b.quantidade.trim() || "1").join("; ");
   return corpo;
 }
 
-function CampoNcm({ valor, onChange, aoEscolher }: { valor: string; onChange: (v: string) => void; aoEscolher: (i: ItemNcm) => void }) {
+export function CampoNcm({ valor, onChange, aoEscolher }: { valor: string; onChange: (v: string) => void; aoEscolher: (i: ItemNcm) => void }) {
   const id = useId();
   const [aberto, setAberto] = useState(false);
   const [destaque, setDestaque] = useState(0);
@@ -76,13 +77,13 @@ function CampoNcm({ valor, onChange, aoEscolher }: { valor: string; onChange: (v
     staleTime: Infinity,
   });
   const opcoes = busca.data?.itens ?? [];
-  const exato = /^\d{8}$/.test(digitos(valor)) ? opcoes.find((o) => o.codigo === digitos(valor)) : undefined;
+  const exato = /^\d{8}$/.test(digitosNcm(valor)) ? opcoes.find((o) => o.codigo === digitosNcm(valor)) : undefined;
   const mostrarLista = aberto && opcoes.length > 0 && !exato;
   const escolher = (o: ItemNcm) => {
     aoEscolher(o);
     setAberto(false);
   };
-  const desconhecido = /^\d{8}$/.test(digitos(valor)) && busca.isSuccess && termo === valor.trim() && !exato;
+  const desconhecido = /^\d{8}$/.test(digitosNcm(valor)) && busca.isSuccess && termo === valor.trim() && !exato;
   return (
     <label className={`campo campo--obrigatorio${desconhecido ? " campo--erro" : ""}`} style={{ position: "relative" }}>
       <span>NCM</span>
@@ -161,6 +162,14 @@ export function BensMoveisNota({ valor, onChange }: { valor: BemMovel[]; onChang
       <p style={{ color: "var(--grafite)", fontSize: "0.8125rem", margin: "0 0 12px" }}>
         A nota de locação de bens móveis leva o NCM e a quantidade de cada bem. Sem descrição, vale a da tabela NCM.
       </p>
+      <EscolherBem
+        tipo="equipamento"
+        aoEscolher={(b) => {
+          const item: BemMovel = { ncm: formatarNcm(b.dados.ncm ?? ""), bem: b.dados.bem ?? "", quantidade: "1" };
+          const vago = valor.findIndex((x) => !x.ncm.trim());
+          onChange(vago >= 0 ? valor.map((x, i) => (i === vago ? { ...item, quantidade: x.quantidade || "1" } : x)) : [...valor, item]);
+        }}
+      />
       {valor.map((b, i) => (
         <div className="grade-form" key={i} style={{ marginBottom: 12 }}>
           <CampoNcm

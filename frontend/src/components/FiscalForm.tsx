@@ -175,6 +175,8 @@ export function CampoMunicipio(props: {
 /** Tributação com o grupo de comércio exterior para um tomador no exterior, também na operação tributável (com ISS):
  * marcada pela moeda preenchida. */
 const tomadorNoExterior = (t: DadosTributacao) => t.comex_tp_moeda != null;
+/** Locação de imóvel (99.03) ou de bens móveis (99.04.01). */
+const servicoDeLocacao = (c: string) => c.startsWith("9903") || c === "990401";
 
 /** Exportação, serviço no exterior ou tomador no exterior pedem o grupo de comércio exterior (E0330): entra com os
  * valores mais comuns e sai inteiro quando deixa de valer. */
@@ -190,10 +192,13 @@ function comComex(t: DadosTributacao, tomadorFora = tomadorNoExterior(t)): Dados
       comex_mov_temp_bens: null,
       comex_mdic: null,
     };
+  // Locação a quem mora fora: o bem é usado no Brasil e o aluguel quase sempre é em Real (790).
+  const locacao = servicoDeLocacao(t.c_trib_nac);
   return {
     ...t,
+    comex_md_prestacao: t.comex_md_prestacao ?? (locacao ? "2" : null),
     comex_vinc_prest: t.comex_vinc_prest ?? "0",
-    comex_tp_moeda: t.comex_tp_moeda ?? "220",
+    comex_tp_moeda: t.comex_tp_moeda ?? (locacao ? "790" : "220"),
     comex_mec_af_p: t.comex_mec_af_p ?? "01",
     comex_mec_af_t: t.comex_mec_af_t ?? "01",
     comex_mov_temp_bens: t.comex_mov_temp_bens ?? "1",
@@ -893,7 +898,11 @@ export function CamposTributacao({
               sim={tomadorNoExterior(valor)}
               onChange={(sim) => onChange(comComex(valor, sim))}
               ajuda={
-                tomadorNoExterior(valor)
+                servicoDeLocacao(valor.c_trib_nac)
+                  ? tomadorNoExterior(valor)
+                    ? "Brasileiros e estrangeiros saem da mesma aba: só a nota de quem mora fora leva os dados de comércio exterior, com o país, o documento e o endereço das colunas do exterior."
+                    : "Se você aluga também para quem mora fora, marque Sim. As notas dos brasileiros continuam iguais, na mesma aba."
+                  : tomadorNoExterior(valor)
                   ? "Serviço prestado no Brasil, com ISS, para quem não tem CNPJ/CPF. A nota leva os dados de comércio exterior; o país, o NIF e o endereço vêm de cada nota (na tabela, das colunas do exterior)."
                   : undefined
               }
@@ -922,8 +931,7 @@ export function CamposTributacao({
               servicoTrocado.current = c;
               // Locação de imóvel (99.03) ou de bens móveis (99.04.01): sem ISSQN (E0532) e com o IBS/CBS (NT 009,
               // E0902; o indicador da operação é o do imóvel ou o do bem móvel).
-              const locacao = (x: string) => x.startsWith("9903") || x === "990401";
-              if (locacao(c))
+              if (servicoDeLocacao(c))
                 onChange({
                   ...valor,
                   c_trib_nac: c,
@@ -939,7 +947,7 @@ export function CamposTributacao({
                   ibscbs: true,
                   ibscbs_c_ind_op: c === "990401" ? "010101" : "020101",
                 });
-              else if (locacao(valor.c_trib_nac))
+              else if (servicoDeLocacao(valor.c_trib_nac))
                 // Saindo da locação: volta à operação tributável e ao indicador dos serviços em geral.
                 onChange({ ...valor, c_trib_nac: c, trib_issqn: "1", ibscbs_c_ind_op: "100301" });
               else set("c_trib_nac", c);

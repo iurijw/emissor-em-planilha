@@ -1,4 +1,5 @@
 import { moeda, parseValor } from "../format";
+import { EscolherBem } from "./EscolherBem";
 import { CampoCep } from "./CampoCep";
 import { CampoMunicipio } from "./FiscalForm";
 
@@ -136,6 +137,14 @@ export function LocacaoNota({
   return (
     <section>
       <h3 className="secao-titulo">Imóvel e locação</h3>
+      <EscolherBem
+        tipo="imovel"
+        aoEscolher={(b) => {
+          // O que é do imóvel vem do cadastro; vencimento e parcelas continuam como estão na nota.
+          const { modo, cep, logradouro, numero, complemento, bairro, c_mun, insc_imob_fisc, c_cib, p_copropriedade } = locacaoDe(b.dados);
+          onChange({ ...valor, modo, cep, logradouro, numero, complemento, bairro, c_mun, insc_imob_fisc, c_cib, p_copropriedade });
+        }}
+      />
       <div className="grade-form">
         <fieldset className="pergunta largo">
           <legend>Como identificar o imóvel</legend>

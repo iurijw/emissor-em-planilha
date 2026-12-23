@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } 
 import { api, type Sessao, type Status, type UsuarioSessao } from "./api";
 import { formatarDocumento } from "./format";
 import { AvisoSuspenso, TelaConvite, TelaLogin, TelaPrimeiroAcesso } from "./pages/Acesso";
+import { Bens } from "./pages/Bens";
 import { Clientes } from "./pages/Clientes";
 import { MinhaConta } from "./pages/Conta";
 import { Usuarios } from "./pages/Usuarios";
@@ -13,6 +14,8 @@ import { ErroCaixa, Logo, Spinner } from "./ui";
 import { FaixaAssinatura, useAssinatura } from "./components/Assinatura";
 import { Atualizacoes } from "./components/Atualizacoes";
 import { Avisos, BotaoConversa, FaixaAvisoUrgente } from "./components/AvisosConversa";
+import { useTributacoes } from "./components/Abas";
+import { alugaBens } from "./components/Bens";
 import { BotaoSuporte, LinkSuporte } from "./components/Suporte";
 import { nomeEmpresa, SeletorEmpresa } from "./components/Empresas";
 import { usePreferencias } from "./preferencias";
@@ -28,6 +31,7 @@ const ROTAS = [
   { id: "emitir", rotulo: "Emitir notas", admin: false },
   { id: "emissoes", rotulo: "Emissões", admin: false },
   { id: "clientes", rotulo: "Clientes", admin: false },
+  { id: "bens", rotulo: "Bens", admin: false }, // só para quem tem tributação de locação
   { id: "configuracoes", rotulo: "Configurações", admin: "empresa" },
   { id: "usuarios", rotulo: "Usuários", admin: true },
 ] as const;
@@ -52,6 +56,13 @@ const ICONES_ROTA: Record<(typeof ROTAS)[number]["id"], ReactNode> = {
     <>
       <circle cx="9" cy="8" r="3.5" />
       <path d="M2.5 20c.4-3.4 3.1-5.5 6.5-5.5s6.1 2.1 6.5 5.5M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.9c2 .8 3.2 2.6 3.5 5.1" />
+    </>
+  ),
+  // Bens para locação: casa.
+  bens: (
+    <>
+      <path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5" />
+      <path d="M10 20v-5.5h4V20" />
     </>
   ),
   configuracoes: (
@@ -235,6 +246,7 @@ export function App({ sessao, usuario }: { sessao: Sessao; usuario: UsuarioSessa
   const status = useStatus();
   const topoRef = useCabecalhoCompacto();
   const assinatura = useAssinatura();
+  const tributacoes = useTributacoes();
   const [preferencias, salvarPreferencias] = usePreferencias();
   const admin = usuario.papel === "admin";
   // Administrador da empresa desta aba (o da instalação é admin em todas): certificado, configurações e tributações.
@@ -283,7 +295,9 @@ export function App({ sessao, usuario }: { sessao: Sessao; usuario: UsuarioSessa
       </div>
     );
   }
-  const rotas = ROTAS.filter((r) => !r.admin || (r.admin === "empresa" ? adminEmpresa : admin));
+  // "Bens" só aparece no menu para quem emite nota de locação; pelo endereço (#/bens) a página abre sempre.
+  const comBens = rota === "bens" || alugaBens(tributacoes.data);
+  const rotas = ROTAS.filter((r) => (r.id !== "bens" || comBens) && (!r.admin || (r.admin === "empresa" ? adminEmpresa : admin)));
   const rotaVisivel = rota === "conta" || rotas.some((r) => r.id === rota) ? rota : "emitir";
 
   const cert = s.certificado;
@@ -387,6 +401,7 @@ export function App({ sessao, usuario }: { sessao: Sessao; usuario: UsuarioSessa
         )}
         {rotaVisivel === "emissoes" && <Emissoes admin={adminEmpresa} podeEmitir={s.pronto_para_emitir} />}
         {rotaVisivel === "clientes" && <Clientes />}
+        {rotaVisivel === "bens" && <Bens />}
         {rotaVisivel === "configuracoes" && <Configuracoes status={s} adminInstancia={admin} />}
         {rotaVisivel === "usuarios" && <Usuarios meuId={usuario.id} />}
         {rotaVisivel === "conta" && <MinhaConta />}

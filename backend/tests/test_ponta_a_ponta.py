@@ -2185,6 +2185,9 @@ def test_cadastro_de_bens_e_estrangeiro_na_mesma_aba(api, sim, pfx_bytes, nfse_e
     }
     t = _tributacao_de_aluguel(api, **exterior)
     aba = api.post("/api/abas", json={"nome": "Temporada", "tributacao_id": t["id"]}).json()
+    # Aba ainda vazia: a exportação já sai com as colunas do bem e do tomador no exterior.
+    vazia = api.get("/api/tabela/exportar", params={"aba_id": aba["id"], "formato": "csv"}).text
+    assert ";Imóvel;" in vazia and "País do tomador" in vazia
     hospede = {
         "c_pais": "Estados Unidos",
         "nif": "98-7654321",

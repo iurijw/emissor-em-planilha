@@ -58,7 +58,7 @@ backend/src/emissor/
 ├─ nfse/        constants (ambientes, leiautes e pacotes), dps_builder, signer, xsd, client (Sefin/ADN),
 │               emissao (envio anti-duplicidade), eventos, errors (mensagens + dicas), codes, xml_reader, danfse/, xsd/
 ├─ services/    emissao (fila), tabela, clientes, tributacao, parametros e regras_prefeitura, eventos, webhooks,
-│               conectores, importacao_adn, notas_adn, relatorio, variaveis, competencia
+│               conectores, bens (cadastro para locação), importacao_adn, notas_adn, relatorio, variaveis, competencia
 ├─ api/         app.py (middleware de sessão, CSRF, empresa) + routes_*; routes_api_v1 (API de integração)
 ├─ auth.py, empresas.py (isolamento por empresa), db.py (migrações), atualizacoes.py, data/ (tabelas versionadas)
 frontend/src/   api.ts, ui.tsx, styles.css, pages/, components/
@@ -113,6 +113,7 @@ Código:
 | `planilha.md` | variáveis da descrição, planilha das notas, colunas opcionais (competência, informações adicionais), tomador no exterior |
 | `locacao-de-imoveis.md` | locação de imóveis (99.03, grupo `imovel`) |
 | `locacao-de-bens-moveis.md` | locação de bens móveis (99.04.01, grupo `bensMoveis`), tabela NCM |
+| `cadastro-de-bens.md` | página Bens (imóveis e equipamentos), coluna do bem na planilha, estrangeiro na aba de locação |
 | `empresas-e-procuracao.md` | várias empresas, isolamento, certificados, procuração |
 | `api-e-integracoes.md` | API `/api/v1`, tokens, webhooks, conectores do Asaas e da Stripe |
 | `frontend.md` | identidade visual, grade, guias do Chrome, modo escuro, cabeçalho, service worker |

@@ -221,6 +221,22 @@ export interface Sessao {
 
 export type ColunaTabela = "nome" | "documento" | "valor" | "descricao" | "situacao";
 export type ColunaOpcional = "info_adicional" | "competencia";
+/** Colunas das abas de locação que se mostram ou escondem juntas: o bem digitado na linha e as parcelas menos usadas. */
+export type GrupoLocacao = "loc_identificacao" | "loc_outras";
+
+/** Bem do cadastro (página Bens): imóvel (99.03) ou equipamento (bens móveis, 99.04.01). A planilha usa o nome. */
+export type TipoBem = "imovel" | "equipamento";
+export interface Bem {
+  id: number;
+  tipo: TipoBem;
+  nome: string;
+  /** Mesmas chaves das colunas da planilha (cep, logradouro, ncm, bem...). */
+  dados: Record<string, string>;
+  municipio: string | null;
+  descricao_ncm: string | null;
+  /** Linhas da planilha que usam este bem. */
+  linhas: number;
+}
 
 export interface Preferencias {
   /** "Não mostrar de novo" no aviso da verificação em duas etapas. */
@@ -230,7 +246,7 @@ export interface Preferencias {
   /** Largura (px) de cada coluna da tabela que o usuário arrastou; `null` volta às de fábrica. */
   larguras_colunas_tabela?: Record<string, number> | null;
   /** Colunas opcionais da tabela marcadas (true) ou desmarcadas (false); sem a chave, aparece só se alguma linha usa. */
-  colunas_opcionais_tabela?: Partial<Record<ColunaOpcional, boolean>>;
+  colunas_opcionais_tabela?: Partial<Record<ColunaOpcional | GrupoLocacao, boolean>>;
 }
 
 export interface Usuario {

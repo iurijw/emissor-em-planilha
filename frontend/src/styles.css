@@ -677,6 +677,14 @@ dialog.dialogo[open]::backdrop, dialog.gaveta[open]::backdrop { opacity: 1; tran
 .editor-nome__mun { grid-column: 1 / -1; font-size: 0.7188rem; color: var(--grafite); }
 .editor-nome__lista li.editor-nome__dica { display: block; cursor: default; font-size: 0.6875rem; color: var(--grafite-claro); padding: 6px 8px 2px; }
 
+.editor-nome__lista li .editor-nome__criar { grid-column: 1 / -1; font-size: 0.8125rem; font-weight: 550; color: var(--azul-texto); }
+.editor-nome__lista li.editor-nome__vazio { display: block; cursor: default; font-size: 0.75rem; color: var(--grafite); }
+
+/* ---------- Cadastro de bens (locação) ---------- */
+.texto-sec { color: var(--grafite); font-size: 0.7812rem; }
+.excluir-bem { margin-right: auto; }
+.importar-avisos { margin: 6px 0 0; padding-left: 18px; }
+
 /* ---------- Situação no Ambiente Nacional / eventos ---------- */
 .situacao-adn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: var(--grafite); margin: -6px 0 12px; }
 .riscado { text-decoration: line-through; text-decoration-color: var(--grafite-claro); color: var(--grafite); }

@@ -274,15 +274,15 @@ def _aba_de_locacao(aba: Aba) -> str | None:
 
 def _locacao_das_linhas(linhas: list[dict]) -> str | None:
     locs = [ln.get("locacao") for ln in linhas if ln.get("locacao")]
-    if any("ncm" in loc for loc in locs):
+    if any("ncm" in loc or "quantidade" in loc for loc in locs):
         return "moveis"
     return "imovel" if locs else None
 
 
 def _aba_de_exterior(aba: Aba) -> bool:
-    """Tributação de exportação ou de serviço prestado no exterior: cada nota leva o valor na moeda estrangeira."""
+    """Tributação de exportação, de serviço prestado no exterior ou de tomador no exterior (também com ISS)."""
     cfg = _tributacao_da_aba(aba)
-    return cfg is not None and (cfg.trib_issqn == "3" or bool(cfg.c_pais_prestacao))
+    return cfg is not None and (cfg.trib_issqn == "3" or bool(cfg.c_pais_prestacao) or bool(cfg.comex_tp_moeda))
 
 
 @router.get("/tabela/exportar")
