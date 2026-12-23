@@ -2215,6 +2215,7 @@ def test_cadastro_de_bens_e_estrangeiro_na_mesma_aba(api, sim, pfx_bytes, nfse_e
             base | {"valor": "800", "locacao": {"nome_bem": "Chalé 9"}},
             base | {"valor": "800", "locacao": {"nome_bem": "Chalé 1", "cep": "88010400"}},
             base | {"valor": "800", "locacao": {"nome_bem": "Chalé 1; Sala 2"}},
+            base | {"valor": "800", "documento": "", "locacao": {"nome_bem": "Chalé 1"}},
         ],
         aba["id"],
     )
@@ -2223,10 +2224,12 @@ def test_cadastro_de_bens_e_estrangeiro_na_mesma_aba(api, sim, pfx_bytes, nfse_e
     assert v[3]["erros"] == ["“Chalé 9” não está no cadastro de bens. Cadastre em Bens ou escolha um da lista."]
     assert len(v[4]["erros"]) == 1 and "deixe só um dos dois" in v[4]["erros"][0]
     assert v[5]["erros"] == ["Um imóvel por nota: separe os imóveis em linhas diferentes."]
+    # Só o nome, sem CPF: a mensagem lembra das colunas do exterior.
+    assert len(v[6]["erros"]) == 1 and "preencha as colunas do exterior" in v[6]["erros"][0]
 
     # Trocar o nome no cadastro troca nas linhas; os usos contam as linhas.
     r = api.put(f"/api/bens/{chale['id']}", json={"tipo": "imovel", "nome": "Chalé Azul", "dados": endereco})
-    assert r.status_code == 200 and r.json()["linhas"] == 4
+    assert r.status_code == 200 and r.json()["linhas"] == 5
     linhas = api.get("/api/tabela", params={"aba_id": aba["id"]}).json()["linhas"]
     assert linhas[0]["locacao"]["nome_bem"] == "Chalé Azul" and linhas[5]["locacao"]["nome_bem"] == "Chalé Azul; Sala 2"
 

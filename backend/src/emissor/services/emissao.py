@@ -186,6 +186,13 @@ def validar_linhas(
             v.erros.append(
                 "CNPJ/CPF não informado."
                 + (" Para emitir sem tomador, apague também o nome." if ln.id is not None else "")
+                + (
+                    " Se o tomador fica no exterior, preencha as colunas do exterior (país, NIF e endereço)."
+                    if ln.id is not None
+                    and cfg_ef is not None
+                    and (cfg_ef.comex_tp_moeda or exige_comext(cfg_ef, False))
+                    else ""
+                )
             )
         elif len(doc) not in (11, 14) or not documento_valido(doc):
             v.erros.append(f"CNPJ/CPF inválido: {ln.documento!r} (dígitos verificadores não conferem).")

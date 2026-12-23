@@ -174,21 +174,34 @@ const COLUNAS_LOCACAO: {
 ];
 // Tomador no exterior: mesmas chaves e títulos da planilha (emissor/nfse/exterior.py, CAMPOS). O nome continua na
 // coluna "Nome do cliente" e o CNPJ/CPF fica vazio.
-const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero?: boolean; exemplo: [string, string] }[] = [
-  { chave: "c_pais", title: "País do tomador", width: 150, exemplo: ["Estados Unidos", "PT"] },
-  { chave: "nif", title: "NIF do tomador", width: 150, exemplo: ["98-7654321", "509876543"] },
+// `exigido`: a nota de quem mora fora não sai sem ele (_erros_tomador_exterior em services/emissao.py); o NIF pode dar
+// lugar ao motivo e o valor na moeda, com a moeda em Real, é o da própria nota.
+const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero?: boolean; exigido?: boolean; exemplo: [string, string] }[] = [
+  { chave: "c_pais", title: "País do tomador", width: 150, exigido: true, exemplo: ["Estados Unidos", "PT"] },
+  { chave: "nif", title: "NIF do tomador", width: 150, exigido: true, exemplo: ["98-7654321", "509876543"] },
   { chave: "c_nao_nif", title: "Motivo sem NIF", width: 140, exemplo: ["", ""] },
-  { chave: "v_serv_moeda", title: "Valor na moeda estrangeira", width: 190, numero: true, exemplo: ["90,00", "420,00"] },
-  { chave: "logradouro", title: "Endereço no exterior", width: 220, exemplo: ["5th Avenue", "Rua Augusta"] },
+  { chave: "v_serv_moeda", title: "Valor na moeda estrangeira", width: 190, numero: true, exigido: true, exemplo: ["90,00", "420,00"] },
+  { chave: "logradouro", title: "Endereço no exterior", width: 220, exigido: true, exemplo: ["5th Avenue", "Rua Augusta"] },
   { chave: "numero", title: "Número no exterior", width: 140, exemplo: ["100", "25"] },
   { chave: "complemento", title: "Complemento no exterior", width: 170, exemplo: ["Suite 12", ""] },
-  { chave: "bairro", title: "Bairro no exterior", width: 160, exemplo: ["Manhattan", "Baixa"] },
-  { chave: "cidade", title: "Cidade no exterior", width: 160, exemplo: ["New York", "Lisboa"] },
-  { chave: "estado", title: "Estado/província", width: 140, exemplo: ["NY", "Lisboa"] },
-  { chave: "c_end_post", title: "Código postal", width: 130, exemplo: ["10001", "1100-048"] },
+  { chave: "bairro", title: "Bairro no exterior", width: 160, exigido: true, exemplo: ["Manhattan", "Baixa"] },
+  { chave: "cidade", title: "Cidade no exterior", width: 160, exigido: true, exemplo: ["New York", "Lisboa"] },
+  { chave: "estado", title: "Estado/província", width: 140, exigido: true, exemplo: ["NY", "Lisboa"] },
+  { chave: "c_end_post", title: "Código postal", width: 130, exigido: true, exemplo: ["10001", "1100-048"] },
 ];
 const COLUNAS_EXTERIOR: Coluna[] = COLUNAS_DO_EXTERIOR.map((c) => ({ id: `ext:${c.chave}` as LocId, title: c.title, width: c.width }));
+const MOEDA_REAL = "790";
+const EXIGIDAS_EXTERIOR = new Set<ColId>(COLUNAS_DO_EXTERIOR.filter((c) => c.exigido).map((c) => `ext:${c.chave}` as LocId));
 const temTomadorExterior = (ln: Linha) => !!ln.exterior && Object.entries(ln.exterior).some(([k, v]) => k !== "v_serv_moeda" && !!v);
+/** Texto da célula vazia que a linha de tomador no exterior precisa preencher; null se não falta nada nela. */
+function faltaNoExterior(ln: Linha, id: ColId, moedaNaLinha: boolean): string | null {
+  if (!temTomadorExterior(ln)) return null;
+  if (id === "nome") return ln.nome ? null : "obrigatório";
+  if (!EXIGIDAS_EXTERIOR.has(id) || ln.exterior?.[id.slice(4)]) return null;
+  if (id === "ext:nif") return ln.exterior?.c_nao_nif ? null : "NIF ou motivo";
+  if (id === "ext:v_serv_moeda" && !moedaNaLinha) return null;
+  return "obrigatório";
+}
 // Locação de bens móveis (99.04.01): mesmas chaves e títulos de emissor/nfse/bens_moveis.py (CAMPOS). Vários bens na
 // mesma nota vão separados por ";", na mesma ordem nas três colunas.
 const COLUNAS_BENS: typeof COLUNAS_LOCACAO = [
@@ -207,6 +220,13 @@ const usaGrupo = (ls: Linha[], tipo: TipoLocacao, grupo: GrupoLocacao) => {
   const chaves = camposLocacao(tipo).filter((c) => c.grupo === grupo).map((c) => c.chave);
   return ls.some((l) => chaves.some((k) => !!l.locacao?.[k]));
 };
+/** O que pedem os dois asteriscos das colunas do tomador no exterior. */
+const LegendaExterior = () => (
+  <span className="legenda-obrigatorio">
+    <b aria-hidden="true">**</b> Obrigatório só para tomador no exterior, com o CNPJ/CPF vazio (sem NIF, preencha o motivo: 1 dispensado,
+    2 não exigido).
+  </span>
+);
 /** O que pede o asterisco nas colunas da locação, conforme as que estão na tela. */
 function legendaLocacao(tipo: Exclude<TipoLocacao, null>, campos: typeof COLUNAS_LOCACAO): string {
   const nome = campos.some((c) => c.chave === NOME_BEM);
@@ -440,7 +460,8 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     tributacaoDaAba?.comex_tp_moeda != null ||
     (!!aba && linhas.some((l) => l.exterior));
   // Moeda em Real (790): o valor na moeda é o da própria nota, então a coluna só aparece se alguma linha a preencheu.
-  const semValorNaMoeda = tributacaoDaAba?.comex_tp_moeda === "790" && !linhas.some((l) => l.exterior?.v_serv_moeda);
+  const moedaNaLinha = tributacaoDaAba?.comex_tp_moeda !== MOEDA_REAL;
+  const semValorNaMoeda = !moedaNaLinha && !linhas.some((l) => l.exterior?.v_serv_moeda);
   const camposExterior = useMemo(
     () => (abaDeExterior ? COLUNAS_DO_EXTERIOR.filter((c) => !semValorNaMoeda || c.chave !== "v_serv_moeda") : []),
     [abaDeExterior, semValorNaMoeda],
@@ -714,6 +735,9 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const ln = linhas[row];
       const id = COLUNAS[col].id;
       if (!ln) return { kind: GridCellKind.Text, data: "", displayData: "", allowOverlay: false };
+      // Linha de quem mora fora: as células que ainda faltam aparecem marcadas (some assim que preencher).
+      const falta = faltaNoExterior(ln, id, moedaNaLinha);
+      if (falta) return { kind: GridCellKind.Text, data: "", displayData: falta, copyData: "", allowOverlay: true, themeOverride: erroCelula };
       if (id === "situacao") {
         const s = situacaoTexto(ln, clientes.get(ln.documento), cores);
         return { kind: GridCellKind.Text, data: s.texto, displayData: s.texto, allowOverlay: false, readonly: true, themeOverride: s.tema, cursor: ln.ultima_emissao ? "pointer" : undefined };
@@ -788,7 +812,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const texto = id === "nome" ? ln.nome : id === "info_adicional" ? ln.info_adicional ?? "" : ln.descricao;
       return { kind: GridCellKind.Text, data: texto, displayData: texto, allowOverlay: true };
     },
-    [linhas, clientes, cores, erroCelula, COLUNAS, nomesBens],
+    [linhas, clientes, cores, erroCelula, COLUNAS, nomesBens, moedaNaLinha],
   );
 
   // Seleção atual sempre fresca para os callbacks da grade.
@@ -1058,7 +1082,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [preferencias.larguras_colunas_tabela, salvarPreferencias, toast],
   );
 
-  // No título: asterisco vermelho nas colunas obrigatórias e a alça ↔ na borda direita, que mostra que dá para
+  // No título: asterisco vermelho nas colunas obrigatórias (dois nas que só o tomador no exterior exige) e a alça ↔ na borda direita, que mostra que dá para
   // arrastar a largura (a grade desenha em canvas, sem CSS). A alça acende com o mouse sobre o título.
   const desenharTitulo = useCallback<DrawHeaderCallback>(
     ({ ctx, column, theme, rect, hoverAmount }, desenharConteudo) => {
@@ -1066,12 +1090,13 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const id = (column as Coluna).id;
       if (!id) return; // coluna das caixas de marcar
       ctx.save();
-      if (OBRIGATORIAS.has(id)) {
+      const marca = OBRIGATORIAS.has(id) ? "*" : EXIGIDAS_EXTERIOR.has(id) && (id !== "ext:v_serv_moeda" || moedaNaLinha) ? "**" : "";
+      if (marca) {
         ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
         const x = rect.x + theme.cellHorizontalPadding + ctx.measureText(column.title).width + 3;
         ctx.fillStyle = cores.erro;
         ctx.textBaseline = "middle";
-        ctx.fillText("*", x, rect.y + rect.height / 2);
+        ctx.fillText(marca, x, rect.y + rect.height / 2);
       }
       const dir = rect.x + rect.width - 3;
       const meio = rect.y + rect.height / 2;
@@ -1093,7 +1118,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       ctx.stroke();
       ctx.restore();
     },
-    [cores],
+    [cores, moedaNaLinha],
   );
   const ordemDeFabrica =
     ordemCompleta(undefined).every((id, i) => ORDEM[i] === id) && !Object.keys(preferencias.larguras_colunas_tabela ?? {}).length;
@@ -1334,8 +1359,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         </span>{" "}
         {abaDeExterior && (
           <>
-            Tomador no exterior: deixe o CNPJ/CPF vazio e preencha o país, o NIF (ou o motivo sem NIF: 1 dispensado, 2 não
-            exigido){semValorNaMoeda ? " e o endereço no exterior." : ", o endereço no exterior e o valor na moeda da tributação."}{" "}
+            <LegendaExterior />{" "}
           </>
         )}
         Selecione várias células arrastando ou com <kbd>Shift</kbd>, digite e tecle <kbd>Enter</kbd> para aplicar o valor a todas.
@@ -1505,7 +1529,7 @@ const EXEMPLO_EXTERIOR: [string, string, string, string][] = [
   ["Exemplo Serviços Lda", "", "2.300,00", "Desenvolvimento de sistema - {mes}/{ano}"],
 ];
 // Títulos iguais aos da exportação (o mesmo arquivo exportado volta pela importação).
-const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] = [
+const TITULOS_BASE: { titulo: string; obrigatorio?: boolean | "exterior"; num?: boolean }[] = [
   { titulo: "Nome do cliente" },
   { titulo: "CNPJ/CPF", obrigatorio: true, num: true },
   { titulo: "Valor", obrigatorio: true, num: true },
@@ -1536,7 +1560,7 @@ function modeloImportar({ locacao, camposLoc, camposExterior, opcionais }: Colun
     ...TITULOS_BASE,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) => ({ titulo: c.title, obrigatorio: false, num: false })),
     ...bem.map(campoLoc),
-    ...camposExterior.map((c) => ({ titulo: c.title, obrigatorio: false, num: c.numero })),
+    ...camposExterior.map((c) => ({ titulo: c.title, obrigatorio: !!c.exigido && ("exterior" as const), num: c.numero })),
     ...resto.map(campoLoc),
   ];
   const base =
@@ -1643,8 +1667,9 @@ function Importar({
                 <td key={t.titulo}>
                   {t.titulo}
                   {t.obrigatorio && (
-                    <b className="importar__obrigatorio" aria-label="obrigatório">
-                      {" "}*
+                    <b className="importar__obrigatorio" aria-label={t.obrigatorio === "exterior" ? "obrigatório para tomador no exterior" : "obrigatório"}>
+                      {" "}
+                      {t.obrigatorio === "exterior" ? "**" : "*"}
                     </b>
                   )}
                 </td>
@@ -1666,9 +1691,13 @@ function Importar({
         <span className="legenda-obrigatorio">
           <b aria-hidden="true">*</b> Obrigatório{locacao ? legendaLocacao(locacao, camposLoc) : ""}.
         </span>{" "}
+        {exterior && (
+          <>
+            <LegendaExterior />{" "}
+          </>
+        )}
         A linha de títulos é opcional (sem ela, vale a ordem acima{locacao ? ", só para as 4 primeiras colunas" : ""}). O nome pode ficar vazio: o
         sistema busca pelo CNPJ.{" "}
-        {exterior && locacao && "Para quem mora fora, deixe o CNPJ/CPF vazio e preencha as colunas do exterior. "}
         <button type="button" className="btn-texto" onClick={() => baixarModelo(colunas)}>
           Baixar modelo
         </button>
