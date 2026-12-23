@@ -33,7 +33,7 @@ from emissor.nfse.xsd import validar_dps, validar_evento, validar_nfse
 from emissor.services import clientes as clientes_service
 from emissor.services import emissao as emissao_service
 from emissor.services import eventos as eventos_service
-from emissor.services import importacao_adn, notas_adn, parametros, regras_prefeitura, variaveis
+from emissor.services import importacao_adn, notas_adn, parametros, regras_prefeitura, relatorio, variaveis
 
 from .conftest import ADMIN_EMAIL, ADMIN_SENHA, CNPJ_PRESTADOR, SENHA_PFX, _gerar_pfx, entrar_como_admin
 from .sefin_simulada import BRASILAPI_CLIENTE, SefinSimulada, brasilapi_simulada, conferir_assinatura_sefin
@@ -1777,6 +1777,11 @@ def test_locacao_de_bens_moveis_na_planilha_e_na_avulsa(api, sim, pfx_bytes, nfs
         "8429.52.19 x1; 8429.40.00 x2",
         "7308.40.00 x20",
     }
+
+    # A coluna dos bens fica no fim e só existe com nota de locação de bens: as outras não mudam de lugar.
+    assert notas[0][-1] == "Bens móveis locados (NCM x quantidade)"
+    sem_bens = relatorio.csv_bytes([]).decode("utf-8-sig").strip().split(";")
+    assert sem_bens == list(notas[0][:-1]) and sem_bens[-1] == "Chave de acesso"
 
     # Onboarding com as notas: a tributação 99.04.01 e os bens de cada nota vêm para a tabela sugerida.
     xmls = [

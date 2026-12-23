@@ -12,7 +12,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from emissor.nfse.codes import C_IND_OP, TP_OPER, TP_OPER_COM_REFERENCIA
+from emissor.nfse.codes import C_IND_OP, C_IND_OP_BEM_MOVEL, TP_OPER, TP_OPER_COM_REFERENCIA, eh_bens_moveis
 from emissor.nfse.constants import NS_NFSE
 from emissor.nfse.models import RETENCOES_PIS_COFINS, ConfigFiscal, Endereco, Tomador, csll_sem_pis_cofins
 
@@ -241,8 +241,11 @@ def _padroes_ibscbs(d: NFSeDoc) -> dict:
     if d.dps("IBSCBS/cIndOp") is None:
         return {}
     padroes = {"ibscbs": True, "ibscbs_ind_final": d.dps("IBSCBS/indFinal")}
-    if d.dps("IBSCBS/cIndOp") in C_IND_OP:  # um indicador que o sistema não emite (imóvel, exterior...) fica no padrão
-        padroes["ibscbs_c_ind_op"] = d.dps("IBSCBS/cIndOp")
+    c_ind_op = d.dps("IBSCBS/cIndOp")
+    # Um indicador que o sistema não emite (exterior...) fica no padrão; o de bem móvel só serve para o 99.04.01.
+    de_outro_servico = c_ind_op in C_IND_OP_BEM_MOVEL and not eh_bens_moveis(d.dps("serv/cServ/cTribNac"))
+    if c_ind_op in C_IND_OP and not de_outro_servico:
+        padroes["ibscbs_c_ind_op"] = c_ind_op
     if d.dps("IBSCBS/tpOper") in TP_OPER and d.dps("IBSCBS/tpOper") not in TP_OPER_COM_REFERENCIA:
         padroes["ibscbs_tp_oper"] = d.dps("IBSCBS/tpOper")
     c_class = d.dps("IBSCBS/valores/trib/gIBSCBS/cClassTrib") or d.dps("IBSCBS/valores/trib/cClassTrib")
