@@ -12,7 +12,7 @@ from datetime import datetime
 from lxml import etree
 
 from emissor.config import VER_APLIC
-from emissor.nfse import codes
+from emissor.nfse import bens_moveis, codes
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.codes import TP_OPER, classe_ibscbs, exige_tp_oper
 from emissor.nfse.constants import (
@@ -389,7 +389,7 @@ def municipio_imovel(cfg: ConfigFiscal, nota: DadosNota) -> str | None:
 
 
 def erro_locacao(cfg: ConfigFiscal, nt009: bool) -> str | None:
-    """Coerência da tributação de locação (99.03) e dos serviços sem ISSQN (item 99)."""
+    """Coerência da tributação de locação (99.03 e 99.04.01) e dos serviços sem ISSQN (item 99)."""
     if codes.sem_issqn(cfg.c_trib_nac) and cfg.trib_issqn != "4":
         return f"O serviço {cfg.c_trib_nac} não tem ISSQN: a tributação do ISSQN tem de ser “Não Incidência” (E0532)."
     locacao = codes.eh_locacao(cfg.c_trib_nac)
@@ -398,6 +398,26 @@ def erro_locacao(cfg: ConfigFiscal, nt009: bool) -> str | None:
             f"O indicador da operação {cfg.ibscbs_c_ind_op} é de operação com imóvel e exige os dados do imóvel "
             "(E0932), que o sistema envia só na locação (99.03). Escolha outro indicador."
         )
+    moveis = codes.eh_bens_moveis(cfg.c_trib_nac)
+    if cfg.ibscbs and cfg.ibscbs_c_ind_op in codes.C_IND_OP_BEM_MOVEL and not moveis:
+        return (
+            f"O indicador da operação {cfg.ibscbs_c_ind_op} é de bem móvel e o sistema só o usa na locação de bens "
+            "móveis (99.04.01). Escolha outro indicador."
+        )
+    if moveis:
+        if not nt009:
+            return (
+                "A nota de locação de bens móveis (99.04.01) só existe no leiaute da NT 009: na Produção Restrita desde "
+                "20/10/2026 e em produção desde 08/12/2026."
+            )
+        if not cfg.ibscbs:
+            return "A locação de bens móveis leva os bens no grupo do IBS/CBS: ligue o IBS/CBS na tributação."
+        if cfg.ibscbs_c_ind_op not in codes.C_IND_OP_BEM_MOVEL:
+            return (
+                "Na locação de bens móveis o indicador da operação é o de bem móvel (010101, 010102, 010103 ou "
+                "010106, Anexo VIII)."
+            )
+        return None
     if not locacao:
         return None
     if not nt009:
@@ -455,6 +475,18 @@ def _imovel(g: etree._Element, cfg: ConfigFiscal, nota: DadosNota, inp: DpsInput
         _sub(aj, "vAjusteBCLocImoveis", formatar_decimal(v))
 
 
+def _bens_moveis(g: etree._Element, nota: DadosNota) -> None:
+    """Grupo ``IBSCBS/bensMoveis`` da locação de bens móveis (NT 009): um por bem, até 1.000 (E0963)."""
+    bens, erros = bens_moveis.bens(nota.locacao)
+    if erros:
+        raise DpsBuildError(" ".join(erros))
+    for b in bens:
+        bm = _sub(g, "bensMoveis")
+        _sub(bm, "cNCMBemMovel", b.ncm)
+        _sub(bm, "xNCMBemMovel", limpar_texto(b.descricao, max_len=bens_moveis.MAX_DESCRICAO))
+        _sub(bm, "qtdNCMBemMovel", str(b.quantidade))
+
+
 def _ibscbs(
     inf: etree._Element, cfg: ConfigFiscal, nt009: bool, nota: DadosNota, inp: DpsInput, dest_inf: bool = False
 ) -> None:
@@ -500,6 +532,8 @@ def _ibscbs(
         _destinatario(g, dest)
     if codes.eh_locacao(cfg.c_trib_nac):
         _imovel(g, cfg, nota, inp)
+    if codes.eh_bens_moveis(cfg.c_trib_nac):
+        _bens_moveis(g, nota)
     trib = _sub(_sub(g, "valores"), "trib")
     sit = trib if nt009 else _sub(trib, "gIBSCBS")
     _sub(sit, "CST", cfg.ibscbs_c_class_trib[:3])

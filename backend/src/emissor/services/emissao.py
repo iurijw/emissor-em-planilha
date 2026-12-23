@@ -32,7 +32,7 @@ from sqlmodel import Session, select
 from emissor import empresas
 from emissor.db import Emissao, LinhaTabela, Lote, agora, obter_cliente, obter_config, para_local, sessao
 from emissor.logging_setup import bind_context
-from emissor.nfse import codes, dps_builder
+from emissor.nfse import bens_moveis, codes, dps_builder
 from emissor.nfse import exterior as ext_tomador
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.certificate import Certificado
@@ -337,11 +337,14 @@ def _erros_obra_evento(cfg: ConfigFiscal, nota: DadosNota, *, na_tabela: bool) -
 
 
 def _erros_locacao(cfg: ConfigFiscal, nota: DadosNota, valor: Decimal | None, ambiente: Ambiente) -> list[str]:
-    """Locação de imóvel (99.03): leiaute, tributação e os dados do imóvel de cada nota (coluna ou nota avulsa)."""
+    """Locação de imóvel (99.03) e de bens móveis (99.04.01): leiaute, tributação e os dados de cada nota (colunas ou
+    nota avulsa)."""
     dh = agora_emissao()
     erro = dps_builder.erro_locacao(cfg, eh_nt009(leiaute(ambiente, dh)))
     if erro:
         return [erro]
+    if codes.eh_bens_moveis(cfg.c_trib_nac):
+        return bens_moveis.bens(nota.locacao)[1]
     if not codes.eh_locacao(cfg.c_trib_nac):
         return []
     erros = loc_imovel.erros_unidade(nota.locacao)
@@ -372,6 +375,11 @@ def erros_sem_tomador(cfg: ConfigFiscal) -> list[str]:
             f"Com o IBS/CBS e o indicador da operação {cfg.ibscbs_c_ind_op} (local no domicílio do tomador), a nota "
             "precisa do tomador com endereço (E0234/E0243). Escolha um indicador pelo local da prestação ou do "
             "prestador, ou informe o tomador."
+        )
+    if cfg.ibscbs and cfg.ibscbs_c_ind_op in codes.C_IND_OP_BEM_MOVEL_TOMADOR:
+        erros.append(
+            f"Com o indicador da operação {cfg.ibscbs_c_ind_op} o local da locação é o endereço ou o domicílio do "
+            "tomador: a nota precisa do tomador. Escolha 010101 ou 010102 (retirada do bem), ou informe o tomador."
         )
     return erros
 
@@ -554,9 +562,9 @@ def criar_lote(linha_ids: list[int]) -> Lote:
         for ln in linhas:
             nome_trib, dados_trib = trib_service.tributacao_da_aba(s, abas.get(ln.aba_id))
             itens.append((ln.id, ln.nome, ln.documento, ln.valor, ln.descricao, nome_trib, dados_trib))
-            # Os dados do imóvel vão com a nota (cópia, como a tributação): só nas abas de locação.
+            # Os dados do imóvel ou dos bens vão com a nota (cópia, como a tributação): só nas abas de locação.
             cfg_ln = aplicar_tributacao(cfg.config_fiscal(), dados_trib)
-            locacao = ln.locacao() if codes.eh_locacao(cfg_ln.c_trib_nac) else None
+            locacao = ln.locacao() if codes.tem_dados_locacao(cfg_ln.c_trib_nac) else None
             tomador_ext, moeda, _ = ext_tomador.da_linha(ln.exterior(), ln.nome)
             if tomador_ext is not None:  # o NIF fica no lugar do CNPJ/CPF, como na nota avulsa
                 itens[-1] = (ln.id, ln.nome, tomador_ext.get("nif") or "", *itens[-1][3:])

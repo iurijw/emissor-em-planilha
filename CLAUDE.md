@@ -112,6 +112,7 @@ Código:
 | `tributacao.md` | tributações e abas, nota avulsa, IBS/CBS, alíquotas e retenções, código do serviço, regras da prefeitura, opções fiscais, leitura das tributações no ADN |
 | `planilha.md` | variáveis da descrição, planilha das notas, colunas opcionais (competência, informações adicionais), tomador no exterior |
 | `locacao-de-imoveis.md` | locação de imóveis (99.03, grupo `imovel`) |
+| `locacao-de-bens-moveis.md` | locação de bens móveis (99.04.01, grupo `bensMoveis`), tabela NCM |
 | `empresas-e-procuracao.md` | várias empresas, isolamento, certificados, procuração |
 | `api-e-integracoes.md` | API `/api/v1`, tokens, webhooks, conectores do Asaas e da Stripe |
 | `frontend.md` | identidade visual, grade, guias do Chrome, modo escuro, cabeçalho, service worker |

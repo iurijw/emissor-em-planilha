@@ -37,4 +37,4 @@ XSD `v1_01_nt009`, Anexo I da Produção Restrita (2026-10-20, aba RN DPS_NFS-e)
   dia; valor total só com copropriedade < 100%). XMLs de exemplo (fictícios) em `/mnt/project-files/exemplos/locacao/`.
 - DANFSe: a inscrição imobiliária cai para a de `gUnidImob`. `sefin_simulada.py` recusa E0532/E0937/E0433/E0902 e
   calcula a base do IBS/CBS com os ajustes do imóvel.
-- Fora: mais de uma unidade imobiliária por nota, `bensMoveis`, cIndOp 0202xx–0204xx (cessão de direitos, obras).
+- Fora: mais de uma unidade imobiliária por nota, cIndOp 0202xx–0204xx (cessão de direitos, obras).

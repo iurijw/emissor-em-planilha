@@ -175,20 +175,33 @@ const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero
 ];
 const COLUNAS_EXTERIOR: Coluna[] = COLUNAS_DO_EXTERIOR.map((c) => ({ id: `ext:${c.chave}` as LocId, title: c.title, width: c.width }));
 const temTomadorExterior = (ln: Linha) => !!ln.exterior && Object.entries(ln.exterior).some(([k, v]) => k !== "v_serv_moeda" && !!v);
-const COLUNAS_IMOVEL: Coluna[] = COLUNAS_LOCACAO.map((c) => ({
-  id: `loc:${c.chave}` as LocId,
-  title: c.title,
-  width: c.width,
-}));
+// Locação de bens móveis (99.04.01): mesmas chaves e títulos de emissor/nfse/bens_moveis.py (CAMPOS). Vários bens na
+// mesma nota vão separados por ";", na mesma ordem nas três colunas.
+const COLUNAS_BENS: typeof COLUNAS_LOCACAO = [
+  { chave: "ncm", title: "NCM do bem", width: 150, obrigatorio: true, exemplo: ["8429.52.19", "8429.40.00; 8426.41.10"] },
+  { chave: "bem", title: "Descrição do bem", width: 240, exemplo: ["Escavadeira hidráulica", "Rolo compactador; Guindaste"] },
+  { chave: "quantidade", title: "Quantidade", width: 110, exemplo: ["1", "2; 1"] },
+];
+type TipoLocacao = "imovel" | "moveis" | null;
+const camposLocacao = (tipo: TipoLocacao) => (tipo === "moveis" ? COLUNAS_BENS : tipo ? COLUNAS_LOCACAO : []);
+const paraColunas = (cs: typeof COLUNAS_LOCACAO): Coluna[] =>
+  cs.map((c) => ({ id: `loc:${c.chave}` as LocId, title: c.title, width: c.width }));
+const COLUNAS_IMOVEL = paraColunas(COLUNAS_LOCACAO);
+const COLUNAS_MOVEIS = paraColunas(COLUNAS_BENS);
+const LEGENDA_LOCACAO: Record<"imovel" | "moveis", string> = {
+  imovel: " (do imóvel: CEP e endereço, ou só o CIB)",
+  moveis: " (dos bens: o NCM; vários bens na mesma nota separados por ponto e vírgula)",
+};
 // Sem estes a nota não sai (no imóvel: CEP e endereço, ou o CIB). O título leva um asterisco vermelho.
 const OBRIGATORIAS = new Set<ColId>([
   "documento",
   "valor",
   "descricao",
-  ...COLUNAS_LOCACAO.filter((c) => c.obrigatorio).map((c) => `loc:${c.chave}` as LocId),
+  ...[...COLUNAS_LOCACAO, ...COLUNAS_BENS].filter((c) => c.obrigatorio).map((c) => `loc:${c.chave}` as LocId),
 ]);
 const NUMERICAS_LOC = new Set([...COLUNAS_LOCACAO, ...COLUNAS_DO_EXTERIOR].filter((c) => c.numero).map((c) => c.chave));
 const SUBITEM_LOCACAO = "9903";
+const SERVICO_BENS_MOVEIS = "990401";
 
 const textoLoc = (ln: Linha, id: LocId) => ln[grupoDe(id)]?.[id.slice(4)] ?? "";
 const mesmoGrupo = (x: Record<string, string>, y: Record<string, string>) => {
@@ -373,12 +386,17 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const aba = abas.find((a) => a.id === abaId) ?? null;
   const abaRef = useRef<number | null>(null);
 
-  // Aba com tributação de locação de imóvel (99.03): a grade ganha as colunas do imóvel.
+  // Aba com tributação de locação de imóvel (99.03) ou de bens móveis (99.04.01): a grade ganha as colunas dela.
   const tributacoesQ = useTributacoes();
   const servicoDaAba = aba?.tributacao_id
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados.c_trib_nac
     : tributacoesQ.data?.padrao?.c_trib_nac;
-  const abaDeLocacao = !!servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao));
+  const abaDeLocacao: TipoLocacao =
+    servicoDaAba === SERVICO_BENS_MOVEIS || (!servicoDaAba?.startsWith(SUBITEM_LOCACAO) && linhas.some((l) => l.locacao?.ncm))
+      ? "moveis"
+      : servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao))
+        ? "imovel"
+        : null;
   // Aba de exportação, de serviço prestado no exterior ou de tomador no exterior: a grade ganha as colunas do exterior.
   const tributacaoDaAba = aba?.tributacao_id
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados
@@ -415,7 +433,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     const todas = [
       ...base.slice(0, fim),
       ...(abaDeExterior ? COLUNAS_EXTERIOR : []),
-      ...(abaDeLocacao ? COLUNAS_IMOVEL : []),
+      ...(abaDeLocacao === "moveis" ? COLUNAS_MOVEIS : abaDeLocacao ? COLUNAS_IMOVEL : []),
       ...base.slice(fim),
     ];
     // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
@@ -1210,7 +1228,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       />
       <p className="dica-grade">
         <span className="legenda-obrigatorio">
-          <b aria-hidden="true">*</b> Obrigatório{abaDeLocacao ? " (do imóvel: CEP e endereço, ou só o CIB)" : ""}.
+          <b aria-hidden="true">*</b> Obrigatório{abaDeLocacao ? LEGENDA_LOCACAO[abaDeLocacao] : ""}.
         </span>{" "}
         {abaDeExterior && (
           <>
@@ -1369,6 +1387,10 @@ const EXEMPLO_IMPORTAR: [string, string, string, string][] = [
   ["Padaria Pão Dourado Ltda", "11.222.333/0001-81", "1.250,00", "Assessoria contábil de {mes}/{ano}"],
   ["Maria da Silva", "529.982.247-25", "380,00", "Consultoria tributária"],
 ];
+const EXEMPLO_BENS: [string, string, string, string][] = [
+  ["Construtora Horizonte Ltda", "11.222.333/0001-81", "8.500,00", "Locação de equipamento em {mes_anterior}/{ano_mes_anterior}"],
+  ["Maria da Silva", "529.982.247-25", "3.200,00", "Locação de equipamentos - contrato 2026/015"],
+];
 const EXEMPLO_ALUGUEL: [string, string, string, string][] = [
   ["Padaria Pão Dourado Ltda", "11.222.333/0001-81", "2.500,00", "Aluguel de {mes_anterior}/{ano_mes_anterior} - Rua das Flores, 120"],
   ["Maria da Silva", "529.982.247-25", "1.200,00", "Aluguel de {mes_anterior}/{ano_mes_anterior} - Av. Rio Branco, 45 (50%)"],
@@ -1386,21 +1408,23 @@ const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] =
 ];
 
 /** Colunas e linhas de exemplo do modelo: as de sempre e, na aba de aluguel, as do imóvel. */
-function modeloImportar(locacao: boolean, opcionais: OptId[] = [], exterior = false) {
+function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
+  const campos = camposLocacao(locacao);
   const titulos = [
     ...TITULOS_BASE,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) => ({ titulo: c.title, obrigatorio: false, num: false })),
     ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => ({ titulo: c.title, obrigatorio: false, num: c.numero })) : []),
-    ...(locacao ? COLUNAS_LOCACAO.map((c) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero })) : []),
+    ...campos.map((c) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero })),
   ];
-  const base = exterior && !locacao ? EXEMPLO_EXTERIOR : locacao ? EXEMPLO_ALUGUEL : EXEMPLO_IMPORTAR;
+  const base =
+    locacao === "moveis" ? EXEMPLO_BENS : locacao ? EXEMPLO_ALUGUEL : exterior ? EXEMPLO_EXTERIOR : EXEMPLO_IMPORTAR;
   const linhas = base.map((l, i) => [
     ...l,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) =>
       c.id === "competencia" ? ["", "30/11/2026"][i] ?? "" : ["", "Contrato 2026/015"][i] ?? "",
     ),
     ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => (locacao ? "" : c.exemplo[i])) : []),
-    ...(locacao ? COLUNAS_LOCACAO.map((c) => c.exemplo[i]) : []),
+    ...campos.map((c) => c.exemplo[i]),
   ]);
   return { titulos, linhas };
 }
@@ -1408,13 +1432,20 @@ function modeloImportar(locacao: boolean, opcionais: OptId[] = [], exterior = fa
 const letraColuna = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letraColuna(Math.floor(i / 26) - 1) + letraColuna(i % 26));
 
 /** Modelo em CSV (separado por ";", com BOM para o Excel abrir os acentos), com as mesmas colunas da prévia. */
-function baixarModelo(locacao: boolean, opcionais: OptId[] = [], exterior = false) {
+function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
   const { titulos, linhas } = modeloImportar(locacao, opcionais, exterior);
   const tabela = [titulos.map((t) => t.titulo), ...linhas];
   const csv = "\ufeff" + tabela.map((l) => l.map((c) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = locacao ? "modelo-notas-aluguel.csv" : exterior ? "modelo-notas-exterior.csv" : "modelo-notas.csv";
+  a.download =
+    locacao === "moveis"
+      ? "modelo-notas-locacao-de-bens.csv"
+      : locacao
+        ? "modelo-notas-aluguel.csv"
+        : exterior
+          ? "modelo-notas-exterior.csv"
+          : "modelo-notas.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1428,7 +1459,7 @@ function Importar({
   concluido,
 }: {
   abaId: number | null;
-  locacao: boolean;
+  locacao: TipoLocacao;
   exterior: boolean;
   opcionais: OptId[];
   fechar: () => void;
@@ -1464,7 +1495,11 @@ function Importar({
     <Dialogo titulo="Importar planilha" fechar={fechar}>
       <p className="importar__intro">
         Excel (.xlsx) ou CSV com uma nota por linha, assim
-        {locacao ? " (esta aba é de aluguel: entram também as colunas do imóvel)" : ""}
+        {locacao === "moveis"
+          ? " (esta aba é de locação de bens móveis: entram também as colunas dos bens)"
+          : locacao
+            ? " (esta aba é de aluguel: entram também as colunas do imóvel)"
+            : ""}
         {exterior ? " (esta aba é de exportação: entram também as colunas do tomador no exterior, com o CNPJ/CPF vazio)" : ""}:
       </p>
       <div className="importar__exemplo" role="region" aria-label="Exemplo de planilha" tabIndex={0}>
@@ -1505,7 +1540,7 @@ function Importar({
       </div>
       <p className="importar__dica">
         <span className="legenda-obrigatorio">
-          <b aria-hidden="true">*</b> Obrigatório{locacao ? " (do imóvel: CEP e endereço, ou só o CIB)" : ""}.
+          <b aria-hidden="true">*</b> Obrigatório{locacao ? LEGENDA_LOCACAO[locacao] : ""}.
         </span>{" "}
         A linha de títulos é opcional (sem ela, vale a ordem acima{locacao ? ", só para as 4 primeiras colunas" : ""}). O nome pode ficar vazio: o
         sistema busca pelo CNPJ.{" "}

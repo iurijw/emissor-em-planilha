@@ -458,13 +458,15 @@ class AvulsaEntrada(BaseModel):
     )
     # Locação de imóvel (99.03): cep, logradouro, numero, complemento, bairro, c_mun, insc_imob_fisc, c_cib,
     # p_copropriedade, v_tot_oper, venc (DD/MM/AAAA ou o dia), iptu, condominio, emolumentos, redutor_social, outras,
-    # outras_descricao (valores totais, sem a proporção do coproprietário)
+    # outras_descricao (valores totais, sem a proporção do coproprietário). Bens móveis (99.04.01): ncm, bem, quantidade
     locacao: dict[str, str | float | None] | None = Field(
         None,
         description="Locação de imóvel (subitem 99.03). Imóvel: `cep`, `logradouro`, `numero`, `complemento`, "
         "`bairro`, `c_mun` (IBGE), `insc_imob_fisc` ou `c_cib`. Locação: `p_copropriedade` (% do locador, padrão "
         "100), `v_tot_oper` (aluguel inteiro), `venc` (DD/MM/AAAA ou só o dia). Parcelas fora da base do IBS/CBS, "
-        "pelo valor total: `iptu`, `condominio`, `emolumentos`, `redutor_social`, `outras` + `outras_descricao`.",
+        "pelo valor total: `iptu`, `condominio`, `emolumentos`, `redutor_social`, `outras` + `outras_descricao`. "
+        "Locação de bens móveis (99.04.01): `ncm` (8 dígitos), `bem` (descrição, até 150 caracteres; vazia = a da "
+        "tabela NCM) e `quantidade` (1 a 999, padrão 1); vários bens separados por `;`, na mesma ordem.",
         examples=[{"cep": "88010-000", "logradouro": "Rua Exemplo", "numero": "100", "venc": "10", "iptu": "85,00"}],
     )
 

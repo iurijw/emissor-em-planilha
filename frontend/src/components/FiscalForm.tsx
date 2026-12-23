@@ -920,8 +920,10 @@ export function CamposTributacao({
             codigo={valor.c_trib_nac}
             onChange={(c) => {
               servicoTrocado.current = c;
-              // Locação de imóvel (99.03): sem ISSQN (E0532) e com o IBS/CBS do imóvel (NT 009, E0902).
-              if (c.startsWith("9903"))
+              // Locação de imóvel (99.03) ou de bens móveis (99.04.01): sem ISSQN (E0532) e com o IBS/CBS (NT 009,
+              // E0902; o indicador da operação é o do imóvel ou o do bem móvel).
+              const locacao = (x: string) => x.startsWith("9903") || x === "990401";
+              if (locacao(c))
                 onChange({
                   ...valor,
                   c_trib_nac: c,
@@ -935,9 +937,9 @@ export function CamposTributacao({
                   p_red_bcbm: null,
                   v_red_bcbm: null,
                   ibscbs: true,
-                  ibscbs_c_ind_op: "020101",
+                  ibscbs_c_ind_op: c === "990401" ? "010101" : "020101",
                 });
-              else if (valor.c_trib_nac.startsWith("9903"))
+              else if (locacao(valor.c_trib_nac))
                 // Saindo da locação: volta à operação tributável e ao indicador dos serviços em geral.
                 onChange({ ...valor, c_trib_nac: c, trib_issqn: "1", ibscbs_c_ind_op: "100301" });
               else set("c_trib_nac", c);
