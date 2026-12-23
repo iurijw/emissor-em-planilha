@@ -721,3 +721,18 @@ def test_locacao_de_bens_moveis_recusada(dps_input):
     # cIndOp de bem móvel fora da locação de bens móveis
     with pytest.raises(DpsBuildError, match="99.04.01"):
         build_dps(_com_ibscbs(dps_input, ibscbs_c_ind_op="010101", ibscbs_c_class_trib="000001"))
+
+
+def test_indicador_de_bem_movel_so_vem_da_nota_no_99_04_01():
+    """Nota antiga de outro serviço com 010101 (o Anexo VIII o sugere no 15.03): o padrão sai com o 100301."""
+    from emissor.nfse.xml_reader import _padroes_ibscbs
+
+    class Nota:
+        def __init__(self, servico):
+            self.campos = {"IBSCBS/cIndOp": "010101", "serv/cServ/cTribNac": servico}
+
+        def dps(self, caminho):
+            return self.campos.get(caminho)
+
+    assert "ibscbs_c_ind_op" not in _padroes_ibscbs(Nota("150301"))
+    assert _padroes_ibscbs(Nota("990401"))["ibscbs_c_ind_op"] == "010101"

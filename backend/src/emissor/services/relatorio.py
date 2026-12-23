@@ -208,7 +208,6 @@ COLUNAS = [
     ("IBS", 13),
     ("CBS", 13),
     ("cClassTrib", 11),
-    ("Bens móveis locados (NCM x quantidade)", 24),
     ("Tributação", 18),
     ("Ambiente", 13),
     ("Chave de acesso", 54),
@@ -248,7 +247,6 @@ def _valores(r: LinhaRelatorio) -> list:
         r.ibs,
         r.cbs,
         r.c_class_trib,
-        r.bens_moveis,
         r.tributacao,
         r.ambiente,
         r.chave,
@@ -273,22 +271,31 @@ def _cabecalho(ws, colunas: list[tuple[str, int]]) -> None:
 MOEDA = '"R$" #,##0.00'
 
 
-def _colunas(com_empresa: bool) -> list[tuple[str, int]]:
-    return COLUNAS + COLUNAS_EMPRESA if com_empresa else COLUNAS
+# Só quando alguma nota é de locação de bens móveis, e no fim: quem lê a planilha pela posição não é afetado.
+COLUNA_BENS = ("Bens móveis locados (NCM x quantidade)", 24)
 
 
-def _valores_linha(r: LinhaRelatorio, com_empresa: bool) -> list:
-    return _valores(r) + [r.empresa, r.empresa_cnpj] if com_empresa else _valores(r)
+def _colunas(com_empresa: bool, com_bens: bool) -> list[tuple[str, int]]:
+    return COLUNAS + (COLUNAS_EMPRESA if com_empresa else []) + ([COLUNA_BENS] if com_bens else [])
+
+
+def _valores_linha(r: LinhaRelatorio, com_empresa: bool, com_bens: bool) -> list:
+    return _valores(r) + ([r.empresa, r.empresa_cnpj] if com_empresa else []) + ([r.bens_moveis] if com_bens else [])
+
+
+def _tem_bens(rs: list[LinhaRelatorio]) -> bool:
+    return any(r.bens_moveis for r in rs)
 
 
 def xlsx_bytes(rs: list[LinhaRelatorio], com_empresa: bool = False) -> bytes:
-    colunas = _colunas(com_empresa)
+    com_bens = _tem_bens(rs)
+    colunas = _colunas(com_empresa, com_bens)
     wb = Workbook()
     wn = wb.active
     wn.title = "Notas"
     _cabecalho(wn, colunas)
     for r in rs:
-        wn.append(_valores_linha(r, com_empresa))
+        wn.append(_valores_linha(r, com_empresa, com_bens))
         linha = wn.max_row
         sem_formulas(wn, linha)
         for col in COLUNAS_MOEDA:
@@ -316,7 +323,8 @@ def _br(v) -> str:
 def csv_bytes(rs: list[LinhaRelatorio], com_empresa: bool = False) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow([c for c, _ in _colunas(com_empresa)])
+    com_bens = _tem_bens(rs)
+    w.writerow([c for c, _ in _colunas(com_empresa, com_bens)])
     for r in rs:
-        w.writerow([_br(x) for x in _valores_linha(r, com_empresa)])
+        w.writerow([_br(x) for x in _valores_linha(r, com_empresa, com_bens)])
     return buf.getvalue().encode("utf-8-sig")

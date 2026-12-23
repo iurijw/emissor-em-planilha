@@ -47,6 +47,12 @@ CAMPOS = {
     "outras_descricao": "Descrição das outras parcelas",
     "c_mun": "Município do imóvel",
 }
+# Nome do bem no cadastro (``services/bens.py``): na linha da planilha, no lugar do endereço do imóvel ou do NCM. Não vai
+# para a nota: a conferência e o lote trocam o nome pelos dados do cadastro.
+NOME_BEM = "nome_bem"
+ROTULOS_NOME_BEM = {"imovel": "Imóvel", "moveis": "Equipamento"}
+# O que identifica o imóvel e não muda de um mês para o outro (o que o cadastro guarda).
+CAMPOS_IMOVEL = ("cep", "logradouro", "numero", "bairro", "complemento", "insc_imob_fisc", "c_cib", "c_mun")
 # Cabeçalhos aceitos na importação, além do rótulo (comparados sem acento e sem caixa).
 SINONIMOS = {
     "cep": ("cep imovel", "cep do imovel"),
@@ -89,7 +95,7 @@ def limpar(d: dict | None) -> dict | None:
     if not d:
         return None
     res = {}
-    for k in (*CAMPOS, *bens_moveis.CAMPOS):
+    for k in (NOME_BEM, *CAMPOS, *bens_moveis.CAMPOS):
         v = d.get(k)
         if v is None:
             continue

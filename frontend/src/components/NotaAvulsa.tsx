@@ -200,7 +200,9 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const enderecoAlterado = !enderecosIguais(endereco, enderecoDe(cadastro)) && !(enderecoVazio(endereco) && !cadastro);
   // Exportação, serviço no exterior ou tomador no exterior: a nota leva o valor na moeda estrangeira (comExt).
   const comExterior = noExterior || tributacaoDaNota?.trib_issqn === "3" || (tributacaoDaNota?.c_pais_prestacao ?? null) != null;
-  const moedaNum = parseValor(comex.v_serv_moeda);
+  // Com a moeda em Real (790), o valor na moeda é o próprio valor da nota: o servidor preenche.
+  const emReal = tributacaoDaNota?.comex_tp_moeda === "790";
+  const moedaNum = emReal ? null : parseValor(comex.v_serv_moeda);
   // Construção civil e item 12: a nota leva os dados da obra ou do evento (E0370/E0390).
   const precisaObra = exigeObra(tributacaoDaNota?.c_trib_nac);
   const precisaEvento = exigeEvento(tributacaoDaNota?.c_trib_nac);
@@ -232,7 +234,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
             ? ["endereço do tomador"]
             : []),
     ...(valorNum === null || Number(valorNum) <= 0 ? ["valor"] : []),
-    ...(comExterior && (moedaNum === null || Number(moedaNum) <= 0) ? ["valor na moeda estrangeira"] : []),
+    ...(comExterior && !emReal && (moedaNum === null || Number(moedaNum) <= 0) ? ["valor na moeda estrangeira"] : []),
     ...(!descricao.trim() ? ["descrição do serviço"] : []),
     ...(precisaObra && !obraPronta(obra, prestadoFora) ? ["dados da obra"] : []),
     ...(precisaEvento && !eventoPronto(evento, prestadoFora) ? ["dados do evento"] : []),
@@ -322,7 +324,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       destinatario: comIbsCbs && outroDest ? corpoPessoa(dest, false) : null,
       ref_nfse: precisaRefs ? chavesRef : [],
       ...(comExterior
-        ? { v_serv_moeda: moedaNum ?? comex.v_serv_moeda, n_di: comex.n_di.trim() || null, n_re: comex.n_re.trim() || null }
+        ? { v_serv_moeda: emReal ? null : moedaNum ?? comex.v_serv_moeda, n_di: comex.n_di.trim() || null, n_re: comex.n_re.trim() || null }
         : {}),
     });
   }
@@ -486,17 +488,19 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
               </label>
               {comExterior && (
                 <>
-                  <label className="campo campo--obrigatorio">
-                    <span>Valor na moeda estrangeira</span>
-                    <input
-                      className="num"
-                      value={comex.v_serv_moeda}
-                      onChange={(e) => setComex({ ...comex, v_serv_moeda: e.target.value })}
-                      placeholder="0,00"
-                      inputMode="decimal"
-                    />
-                    <small>Na moeda escolhida na tributação. O valor ao lado continua em reais.</small>
-                  </label>
+                  {!emReal && (
+                    <label className="campo campo--obrigatorio">
+                      <span>Valor na moeda estrangeira</span>
+                      <input
+                        className="num"
+                        value={comex.v_serv_moeda}
+                        onChange={(e) => setComex({ ...comex, v_serv_moeda: e.target.value })}
+                        placeholder="0,00"
+                        inputMode="decimal"
+                      />
+                      <small>Na moeda escolhida na tributação. O valor ao lado continua em reais.</small>
+                    </label>
+                  )}
                   {tributacaoDaNota?.comex_mov_temp_bens === "2" && (
                     <label className="campo">
                       <span>Número da DI</span>

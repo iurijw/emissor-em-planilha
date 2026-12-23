@@ -18,7 +18,7 @@ Produção 08/12/2026). **Não conferido na Sefin real** (o certificado da inst�
   `ncm`, `bem`, `quantidade`; vários bens vão separados por ";" na mesma ordem nas três (sem migração).
 - **Planilha:** na aba cuja tributação é 99.04.01 a grade mostra "NCM do bem" (obrigatório), "Descrição do bem" e
   "Quantidade" (`COLUNAS_BENS` em `Emitir.tsx`); importação, exportação e modelo com as mesmas colunas. Planilha das notas:
-  coluna "Bens móveis locados (NCM x quantidade)". **Nota avulsa:** `components/BensMoveis.tsx` (busca do NCM, vários
+  coluna "Bens móveis locados (NCM x quantidade)", no fim e só quando alguma nota da planilha tem bens (as outras colunas não mudam de lugar). **Nota avulsa:** `components/BensMoveis.tsx` (busca do NCM, vários
   bens). Na tela de tributação, escolher 99.04.01 liga IBS/CBS, põe `tribISSQN 4` e cIndOp 010101. Onboarding: as notas
   de locação de bens viram linhas com os bens (`locacao.de_nfse`).
 - Fora: o "DANFSe Especial" dos fatos geradores novos (NT 008 v1.03, sem data): o DANFSe continua o padrão.

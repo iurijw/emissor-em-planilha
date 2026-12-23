@@ -18,10 +18,13 @@ import {
 } from "@glideapps/glide-data-grid";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, baixar, type Aba, type Cliente, type ColunaOpcional, type ColunaTabela, type Linha, type Status } from "../api";
+import { api, ApiError, baixar, type Aba, type Bem, type Cliente, type ColunaOpcional, type ColunaTabela, type GrupoLocacao, type Linha, type Status, type TipoBem } from "../api";
 import { documentoValido, formatarDocumento, lerCompetencia, moeda, parseTSV, parseValor, repetirNaFaixa, soDocumento, STATUS_ROTULO } from "../format";
 import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../components/Abas";
-import { EditorNomeCliente } from "../components/EditorNomeCliente";
+import { EditarBem } from "../components/Bens";
+import { EditorBem, nomesDeBens } from "../components/EditorBem";
+import { EditorNomeCliente, normalizarBusca } from "../components/EditorNomeCliente";
+import { useBens } from "../components/EscolherBem";
 import { NotaAvulsa } from "../components/NotaAvulsa";
 import { VariaveisDialogo } from "../components/Variaveis";
 import { BarraFerramentas, BotaoBarra, GrupoBarra, MenuBarra, type ItemMenu } from "../components/BarraFerramentas";
@@ -139,60 +142,110 @@ const POR_ID = new Map<ColId, Coluna>(COLUNAS_PADRAO.map((c) => [c.id, c]));
 type OrdemId = ColunaTabela | OptId;
 
 // Mesmas chaves e títulos das colunas da planilha (emissor/nfse/locacao.py, CAMPOS).
-const COLUNAS_LOCACAO: { chave: string; title: string; width: number; numero?: boolean; obrigatorio?: boolean; exemplo: [string, string] }[] = [
+// O nome do bem no cadastro (página Bens) vem primeiro. "loc_identificacao" é o bem digitado na própria linha e
+// "loc_outras" são as parcelas menos usadas: cada grupo aparece quando alguma linha o usa ou pelo botão "Colunas".
+const COLUNAS_LOCACAO: {
+  chave: string;
+  title: string;
+  width: number;
+  numero?: boolean;
+  obrigatorio?: boolean;
+  grupo?: GrupoLocacao;
+  exemplo: [string, string];
+}[] = [
   // Ordem de importância (a mesma da planilha exportada): o imóvel, as parcelas mais comuns e o resto.
-  { chave: "cep", title: "CEP do imóvel", width: 120, obrigatorio: true, exemplo: ["88010-400", "88015-200"] },
-  { chave: "logradouro", title: "Endereço do imóvel", width: 240, obrigatorio: true, exemplo: ["Rua das Flores", "Avenida Rio Branco"] },
-  { chave: "numero", title: "Nº do imóvel", width: 100, exemplo: ["120", "45"] },
-  { chave: "bairro", title: "Bairro do imóvel", width: 160, exemplo: ["Centro", "Centro"] },
-  { chave: "complemento", title: "Complemento do imóvel", width: 160, exemplo: ["Ap 301", "Sala 2"] },
+  { chave: "nome_bem", title: "Imóvel", width: 180, obrigatorio: true, exemplo: ["Apartamento 301", "Sala 2"] },
+  { chave: "cep", grupo: "loc_identificacao", title: "CEP do imóvel", width: 120, obrigatorio: true, exemplo: ["88010-400", "88015-200"] },
+  { chave: "logradouro", grupo: "loc_identificacao", title: "Endereço do imóvel", width: 240, obrigatorio: true, exemplo: ["Rua das Flores", "Avenida Rio Branco"] },
+  { chave: "numero", grupo: "loc_identificacao", title: "Nº do imóvel", width: 100, exemplo: ["120", "45"] },
+  { chave: "bairro", grupo: "loc_identificacao", title: "Bairro do imóvel", width: 160, exemplo: ["Centro", "Centro"] },
+  { chave: "complemento", grupo: "loc_identificacao", title: "Complemento do imóvel", width: 160, exemplo: ["Ap 301", "Sala 2"] },
   { chave: "iptu", title: "IPTU", width: 110, numero: true, exemplo: ["180,00", ""] },
   { chave: "condominio", title: "Condomínio", width: 120, numero: true, exemplo: ["520,00", "350,00"] },
   { chave: "venc", title: "Vencimento", width: 120, exemplo: ["10", "5"] },
-  { chave: "p_copropriedade", title: "% copropriedade", width: 130, numero: true, exemplo: ["", "50"] },
-  { chave: "v_tot_oper", title: "Valor total do aluguel", width: 170, numero: true, exemplo: ["", "2.400,00"] },
-  { chave: "insc_imob_fisc", title: "Inscrição imobiliária", width: 170, exemplo: ["", ""] },
-  { chave: "c_cib", title: "CIB", width: 110, exemplo: ["", ""] },
-  { chave: "emolumentos", title: "Emolumentos", width: 120, numero: true, exemplo: ["", ""] },
-  { chave: "redutor_social", title: "Redutor social", width: 130, numero: true, exemplo: ["", ""] },
-  { chave: "outras", title: "Outras parcelas", width: 130, numero: true, exemplo: ["", ""] },
-  { chave: "outras_descricao", title: "Descrição das outras parcelas", width: 220, exemplo: ["", ""] },
+  { chave: "p_copropriedade", grupo: "loc_outras", title: "% copropriedade", width: 130, numero: true, exemplo: ["", "50"] },
+  { chave: "v_tot_oper", grupo: "loc_outras", title: "Valor total do aluguel", width: 170, numero: true, exemplo: ["", "2.400,00"] },
+  { chave: "insc_imob_fisc", grupo: "loc_identificacao", title: "Inscrição imobiliária", width: 170, exemplo: ["", ""] },
+  { chave: "c_cib", grupo: "loc_identificacao", title: "CIB", width: 110, exemplo: ["", ""] },
+  { chave: "emolumentos", grupo: "loc_outras", title: "Emolumentos", width: 120, numero: true, exemplo: ["", ""] },
+  { chave: "redutor_social", grupo: "loc_outras", title: "Redutor social", width: 130, numero: true, exemplo: ["", ""] },
+  { chave: "outras", grupo: "loc_outras", title: "Outras parcelas", width: 130, numero: true, exemplo: ["", ""] },
+  { chave: "outras_descricao", grupo: "loc_outras", title: "Descrição das outras parcelas", width: 220, exemplo: ["", ""] },
 ];
 // Tomador no exterior: mesmas chaves e títulos da planilha (emissor/nfse/exterior.py, CAMPOS). O nome continua na
 // coluna "Nome do cliente" e o CNPJ/CPF fica vazio.
-const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero?: boolean; exemplo: [string, string] }[] = [
-  { chave: "c_pais", title: "País do tomador", width: 150, exemplo: ["Estados Unidos", "PT"] },
-  { chave: "nif", title: "NIF do tomador", width: 150, exemplo: ["98-7654321", "509876543"] },
+// `exigido`: a nota de quem mora fora não sai sem ele (_erros_tomador_exterior em services/emissao.py); o NIF pode dar
+// lugar ao motivo e o valor na moeda, com a moeda em Real, é o da própria nota.
+const COLUNAS_DO_EXTERIOR: { chave: string; title: string; width: number; numero?: boolean; exigido?: boolean; exemplo: [string, string] }[] = [
+  { chave: "c_pais", title: "País do tomador", width: 150, exigido: true, exemplo: ["Estados Unidos", "PT"] },
+  { chave: "nif", title: "NIF do tomador", width: 150, exigido: true, exemplo: ["98-7654321", "509876543"] },
   { chave: "c_nao_nif", title: "Motivo sem NIF", width: 140, exemplo: ["", ""] },
-  { chave: "v_serv_moeda", title: "Valor na moeda estrangeira", width: 190, numero: true, exemplo: ["90,00", "420,00"] },
-  { chave: "logradouro", title: "Endereço no exterior", width: 220, exemplo: ["5th Avenue", "Rua Augusta"] },
+  { chave: "v_serv_moeda", title: "Valor na moeda estrangeira", width: 190, numero: true, exigido: true, exemplo: ["90,00", "420,00"] },
+  { chave: "logradouro", title: "Endereço no exterior", width: 220, exigido: true, exemplo: ["5th Avenue", "Rua Augusta"] },
   { chave: "numero", title: "Número no exterior", width: 140, exemplo: ["100", "25"] },
   { chave: "complemento", title: "Complemento no exterior", width: 170, exemplo: ["Suite 12", ""] },
-  { chave: "bairro", title: "Bairro no exterior", width: 160, exemplo: ["Manhattan", "Baixa"] },
-  { chave: "cidade", title: "Cidade no exterior", width: 160, exemplo: ["New York", "Lisboa"] },
-  { chave: "estado", title: "Estado/província", width: 140, exemplo: ["NY", "Lisboa"] },
-  { chave: "c_end_post", title: "Código postal", width: 130, exemplo: ["10001", "1100-048"] },
+  { chave: "bairro", title: "Bairro no exterior", width: 160, exigido: true, exemplo: ["Manhattan", "Baixa"] },
+  { chave: "cidade", title: "Cidade no exterior", width: 160, exigido: true, exemplo: ["New York", "Lisboa"] },
+  { chave: "estado", title: "Estado/província", width: 140, exigido: true, exemplo: ["NY", "Lisboa"] },
+  { chave: "c_end_post", title: "Código postal", width: 130, exigido: true, exemplo: ["10001", "1100-048"] },
 ];
 const COLUNAS_EXTERIOR: Coluna[] = COLUNAS_DO_EXTERIOR.map((c) => ({ id: `ext:${c.chave}` as LocId, title: c.title, width: c.width }));
+const MOEDA_REAL = "790";
+const EXIGIDAS_EXTERIOR = new Set<ColId>(COLUNAS_DO_EXTERIOR.filter((c) => c.exigido).map((c) => `ext:${c.chave}` as LocId));
 const temTomadorExterior = (ln: Linha) => !!ln.exterior && Object.entries(ln.exterior).some(([k, v]) => k !== "v_serv_moeda" && !!v);
+/** Texto da célula vazia que a linha de tomador no exterior precisa preencher; null se não falta nada nela. */
+function faltaNoExterior(ln: Linha, id: ColId, moedaNaLinha: boolean): string | null {
+  if (!temTomadorExterior(ln)) return null;
+  if (id === "nome") return ln.nome ? null : "obrigatório";
+  if (!EXIGIDAS_EXTERIOR.has(id) || ln.exterior?.[id.slice(4)]) return null;
+  if (id === "ext:nif") return ln.exterior?.c_nao_nif ? null : "NIF ou motivo";
+  if (id === "ext:v_serv_moeda" && !moedaNaLinha) return null;
+  return "obrigatório";
+}
 // Locação de bens móveis (99.04.01): mesmas chaves e títulos de emissor/nfse/bens_moveis.py (CAMPOS). Vários bens na
 // mesma nota vão separados por ";", na mesma ordem nas três colunas.
 const COLUNAS_BENS: typeof COLUNAS_LOCACAO = [
-  { chave: "ncm", title: "NCM do bem", width: 150, obrigatorio: true, exemplo: ["8429.52.19", "8429.40.00; 8426.41.10"] },
-  { chave: "bem", title: "Descrição do bem", width: 240, exemplo: ["Escavadeira hidráulica", "Rolo compactador; Guindaste"] },
+  { chave: "nome_bem", title: "Equipamento", width: 220, obrigatorio: true, exemplo: ["Escavadeira", "Rolo compactador; Guindaste"] },
+  { chave: "ncm", grupo: "loc_identificacao", title: "NCM do bem", width: 150, obrigatorio: true, exemplo: ["8429.52.19", "8429.40.00; 8426.41.10"] },
+  { chave: "bem", grupo: "loc_identificacao", title: "Descrição do bem", width: 240, exemplo: ["Escavadeira hidráulica", "Rolo compactador; Guindaste"] },
   { chave: "quantidade", title: "Quantidade", width: 110, exemplo: ["1", "2; 1"] },
 ];
 type TipoLocacao = "imovel" | "moveis" | null;
 const camposLocacao = (tipo: TipoLocacao) => (tipo === "moveis" ? COLUNAS_BENS : tipo ? COLUNAS_LOCACAO : []);
 const paraColunas = (cs: typeof COLUNAS_LOCACAO): Coluna[] =>
   cs.map((c) => ({ id: `loc:${c.chave}` as LocId, title: c.title, width: c.width }));
-const COLUNAS_IMOVEL = paraColunas(COLUNAS_LOCACAO);
-const COLUNAS_MOVEIS = paraColunas(COLUNAS_BENS);
-const LEGENDA_LOCACAO: Record<"imovel" | "moveis", string> = {
-  imovel: " (do imóvel: CEP e endereço, ou só o CIB)",
-  moveis: " (dos bens: o NCM; vários bens na mesma nota separados por ponto e vírgula)",
+const NOME_BEM = "nome_bem";
+const COL_BEM: LocId = `loc:${NOME_BEM}`;
+const usaGrupo = (ls: Linha[], tipo: TipoLocacao, grupo: GrupoLocacao) => {
+  const chaves = camposLocacao(tipo).filter((c) => c.grupo === grupo).map((c) => c.chave);
+  return ls.some((l) => chaves.some((k) => !!l.locacao?.[k]));
 };
-// Sem estes a nota não sai (no imóvel: CEP e endereço, ou o CIB). O título leva um asterisco vermelho.
+/** O que pedem os dois asteriscos das colunas do tomador no exterior. */
+const LegendaExterior = () => (
+  <span className="legenda-obrigatorio">
+    <b aria-hidden="true">**</b> Obrigatório só para tomador no exterior, com o CNPJ/CPF vazio (sem NIF, preencha o motivo: 1 dispensado,
+    2 não exigido).
+  </span>
+);
+/** O que pede o asterisco nas colunas da locação, conforme as que estão na tela. */
+function legendaLocacao(tipo: Exclude<TipoLocacao, null>, campos: typeof COLUNAS_LOCACAO): string {
+  const nome = campos.some((c) => c.chave === NOME_BEM);
+  const digitado = campos.some((c) => c.grupo === "loc_identificacao");
+  const opcoes = [
+    ...(nome ? ["o nome do cadastro em Bens"] : []),
+    ...(digitado ? [tipo === "moveis" ? "o NCM" : "CEP e endereço, ou só o CIB"] : []),
+  ];
+  const varios = tipo === "moveis" ? "; vários na mesma nota separados por ponto e vírgula" : "";
+  return ` (${tipo === "moveis" ? "do equipamento" : "do imóvel"}: ${opcoes.join(", ou ")}${varios})`;
+}
+/** Nome do bem escolhido na linha: o que foi digitado sobre ele (endereço, CIB, NCM) sai, porque vem do cadastro. */
+function comBemDoCadastro(ln: LinhaLocal, tipo: TipoLocacao): LinhaLocal {
+  const locacao = { ...(ln.locacao ?? {}) };
+  for (const c of camposLocacao(tipo)) if (c.grupo === "loc_identificacao") delete locacao[c.chave];
+  delete locacao.c_mun;
+  return { ...ln, locacao };
+}
+// Sem estes a nota não sai (no bem locado, um dos jeitos de identificar). O título leva um asterisco vermelho.
 const OBRIGATORIAS = new Set<ColId>([
   "documento",
   "valor",
@@ -392,7 +445,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     ? tributacoesQ.data?.itens.find((t) => t.id === aba.tributacao_id)?.dados.c_trib_nac
     : tributacoesQ.data?.padrao?.c_trib_nac;
   const abaDeLocacao: TipoLocacao =
-    servicoDaAba === SERVICO_BENS_MOVEIS || (!servicoDaAba?.startsWith(SUBITEM_LOCACAO) && linhas.some((l) => l.locacao?.ncm))
+    servicoDaAba === SERVICO_BENS_MOVEIS || (!servicoDaAba?.startsWith(SUBITEM_LOCACAO) && linhas.some((l) => l.locacao?.ncm || l.locacao?.quantidade))
       ? "moveis"
       : servicoDaAba?.startsWith(SUBITEM_LOCACAO) || (!!aba && linhas.some((l) => l.locacao))
         ? "imovel"
@@ -406,6 +459,17 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     tributacaoDaAba?.c_pais_prestacao != null ||
     tributacaoDaAba?.comex_tp_moeda != null ||
     (!!aba && linhas.some((l) => l.exterior));
+  // Moeda em Real (790): o valor na moeda é o da própria nota, então a coluna só aparece se alguma linha a preencheu.
+  const moedaNaLinha = tributacaoDaAba?.comex_tp_moeda !== MOEDA_REAL;
+  const semValorNaMoeda = !moedaNaLinha && !linhas.some((l) => l.exterior?.v_serv_moeda);
+  const camposExterior = useMemo(
+    () => (abaDeExterior ? COLUNAS_DO_EXTERIOR.filter((c) => !semValorNaMoeda || c.chave !== "v_serv_moeda") : []),
+    [abaDeExterior, semValorNaMoeda],
+  );
+  const bensQ = useBens();
+  const tipoBem: TipoBem = abaDeLocacao === "moveis" ? "equipamento" : "imovel";
+  const bens = useMemo(() => (bensQ.data ?? []).filter((b) => b.tipo === tipoBem), [bensQ.data, tipoBem]);
+  const nomesBens = useMemo(() => (bensQ.data ? new Set(bens.map((b) => normalizarBusca(b.nome))) : null), [bensQ.data, bens]);
   const ORDEM = useMemo(() => ordemCompleta(preferencias.colunas_tabela), [preferencias.colunas_tabela]);
   const ordemColunasRef = useRef(ORDEM);
   ordemColunasRef.current = ORDEM;
@@ -426,19 +490,33 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       }).map((c) => c.id),
     [escolhaOpcionais, linhas],
   );
+  // Quem já digita o bem na linha e não tem cadastro continua com as mesmas colunas de antes, na mesma ordem.
+  const { gruposVisiveis, camposLoc } = useMemo(() => {
+    const semCadastro = !bens.length && usaGrupo(linhas, abaDeLocacao, "loc_identificacao");
+    const grupos: Record<GrupoLocacao, boolean> = {
+      loc_identificacao: escolhaOpcionais?.loc_identificacao ?? usaGrupo(linhas, abaDeLocacao, "loc_identificacao"),
+      loc_outras: escolhaOpcionais?.loc_outras ?? (semCadastro || usaGrupo(linhas, abaDeLocacao, "loc_outras")),
+    };
+    const comNome = !semCadastro || !grupos.loc_identificacao || linhas.some((l) => l.locacao?.[NOME_BEM]);
+    return {
+      gruposVisiveis: grupos,
+      camposLoc: camposLocacao(abaDeLocacao).filter((c) => (c.chave === NOME_BEM ? comNome : !c.grupo || grupos[c.grupo])),
+    };
+  }, [bens, linhas, abaDeLocacao, escolhaOpcionais]);
   const COLUNAS = useMemo(() => {
     const opc = new Map<ColId, Coluna>(COLUNAS_OPCIONAIS.map(({ explicacao: _e, ...c }) => [c.id, c]));
     const base = ORDEM.filter((id) => !ehOpt(id) || opcionaisVisiveis.includes(id)).map((id) => POR_ID.get(id) ?? opc.get(id)!);
     const fim = base.at(-1)?.id === "situacao" ? base.length - 1 : base.length;
     const todas = [
       ...base.slice(0, fim),
-      ...(abaDeExterior ? COLUNAS_EXTERIOR : []),
-      ...(abaDeLocacao === "moveis" ? COLUNAS_MOVEIS : abaDeLocacao ? COLUNAS_IMOVEL : []),
+      ...paraColunas(camposLoc.filter((c) => c.chave === NOME_BEM)),
+      ...COLUNAS_EXTERIOR.filter((c) => camposExterior.some((x) => c.id === `ext:${x.chave}`)),
+      ...paraColunas(camposLoc.filter((c) => c.chave !== NOME_BEM)),
       ...base.slice(fim),
     ];
     // Coluna com largura escolhida não estica mais para ocupar o resto da tela (senão encolher não faria nada).
     return todas.map((c) => (larguras[c.id] ? { ...c, width: larguras[c.id], grow: undefined } : c));
-  }, [ORDEM, abaDeLocacao, abaDeExterior, larguras, opcionaisVisiveis]);
+  }, [ORDEM, camposLoc, camposExterior, larguras, opcionaisVisiveis]);
   colunasRef.current = COLUNAS;
 
   const clientesQ = useQuery({ queryKey: ["clientes"], queryFn: () => api.get<Cliente[]>("/api/clientes") });
@@ -657,6 +735,9 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const ln = linhas[row];
       const id = COLUNAS[col].id;
       if (!ln) return { kind: GridCellKind.Text, data: "", displayData: "", allowOverlay: false };
+      // Linha de quem mora fora: as células que ainda faltam aparecem marcadas (some assim que preencher).
+      const falta = faltaNoExterior(ln, id, moedaNaLinha);
+      if (falta) return { kind: GridCellKind.Text, data: "", displayData: falta, copyData: "", allowOverlay: true, themeOverride: erroCelula };
       if (id === "situacao") {
         const s = situacaoTexto(ln, clientes.get(ln.documento), cores);
         return { kind: GridCellKind.Text, data: s.texto, displayData: s.texto, allowOverlay: false, readonly: true, themeOverride: s.tema, cursor: ln.ultima_emissao ? "pointer" : undefined };
@@ -694,7 +775,10 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       if (ehLoc(id)) {
         const t = textoLoc(ln, id);
         const numero = NUMERICAS_LOC.has(id.slice(4));
-        const invalido = numero && t !== "" && parseValor(t.replace("%", "")) === null;
+        const invalido =
+          (numero && t !== "" && parseValor(t.replace("%", "")) === null) ||
+          // Nome que não está no cadastro de bens (a conferência recusa).
+          (id === COL_BEM && !!nomesBens && nomesDeBens(t).some((n) => !nomesBens.has(normalizarBusca(n))));
         return {
           kind: GridCellKind.Text,
           data: t,
@@ -728,12 +812,17 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const texto = id === "nome" ? ln.nome : id === "info_adicional" ? ln.info_adicional ?? "" : ln.descricao;
       return { kind: GridCellKind.Text, data: texto, displayData: texto, allowOverlay: true };
     },
-    [linhas, clientes, cores, erroCelula, COLUNAS],
+    [linhas, clientes, cores, erroCelula, COLUNAS, nomesBens, moedaNaLinha],
   );
 
   // Seleção atual sempre fresca para os callbacks da grade.
   const selecaoRef = useRef(selecao);
   selecaoRef.current = selecao;
+
+  // Cadastro de bens fresco para os callbacks e o editor da grade.
+  const bensRef = useRef({ lista: bens, nomes: nomesBens, tipo: abaDeLocacao });
+  bensRef.current = { lista: bens, nomes: nomesBens, tipo: abaDeLocacao };
+  const [novoBem, setNovoBem] = useState<{ nome: string; aoSalvar: (b: Bem) => void } | null>(null);
 
   const aplicarEdicoes = useCallback(
     (novos: readonly { location: Item; value: EditableGridCell }[], rotulo: string) => {
@@ -748,6 +837,11 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
           if (id === "documento" && !r[row].nome) {
             const cli = clientesRef.current.get(r[row].documento);
             if (cli) r[row] = { ...r[row], nome: cli.nome };
+          }
+          if (id === COL_BEM) {
+            const { nomes, tipo } = bensRef.current;
+            const digitados = nomesDeBens(r[row].locacao?.[NOME_BEM]);
+            if (digitados.length && digitados.every((n) => nomes?.has(normalizarBusca(n)))) r[row] = comBemDoCadastro(r[row], tipo);
           }
         }
         return r;
@@ -779,11 +873,40 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [alterar],
   );
 
+  // Bem cadastrado sem sair da planilha: entra na célula de onde o cadastro foi aberto.
+  const usarBem = useCallback(
+    (row: number, texto: string) => {
+      alterar((atual) => {
+        const r = [...atual];
+        while (r.length <= row) r.push(vazia());
+        r[row] = comBemDoCadastro(aplicarValor(r[row], COL_BEM, texto), bensRef.current.tipo);
+        return r;
+      }, "Escolher bem");
+      window.setTimeout(() => grade.current?.focus(), 0);
+    },
+    [alterar],
+  );
+
   const provideEditor = useCallback(
     (cell: GridCell) => {
       const alvo = selecaoRef.current.current?.cell;
-      if (!alvo || colunasRef.current[alvo[0]]?.id !== "nome" || cell.kind !== GridCellKind.Text) return undefined;
+      const coluna = alvo && colunasRef.current[alvo[0]]?.id;
+      if (!alvo || cell.kind !== GridCellKind.Text || (coluna !== "nome" && coluna !== COL_BEM)) return undefined;
       const row = alvo[1];
+      if (coluna === COL_BEM) {
+        const { lista, tipo } = bensRef.current;
+        return {
+          disablePadding: true,
+          editor: (p: Parameters<ProvideEditorComponent<TextCell>>[0]) => (
+            <EditorBem
+              {...p}
+              bens={lista}
+              varios={tipo === "moveis"}
+              onCadastrar={(nome, completar) => setNovoBem({ nome, aoSalvar: (b) => usarBem(row, completar(b.nome)) })}
+            />
+          ),
+        } as ProvideEditorCallbackResult<GridCell>;
+      }
       return {
         disablePadding: true,
         editor: (p: Parameters<ProvideEditorComponent<TextCell>>[0]) => (
@@ -791,7 +914,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         ),
       } as ProvideEditorCallbackResult<GridCell>;
     },
-    [escolherCliente],
+    [escolherCliente, usarBem],
   );
 
   // A grade chama isto para edição de célula, preenchimento (alça) e Delete. Uma edição
@@ -959,7 +1082,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
     [preferencias.larguras_colunas_tabela, salvarPreferencias, toast],
   );
 
-  // No título: asterisco vermelho nas colunas obrigatórias e a alça ↔ na borda direita, que mostra que dá para
+  // No título: asterisco vermelho nas colunas obrigatórias (dois nas que só o tomador no exterior exige) e a alça ↔ na borda direita, que mostra que dá para
   // arrastar a largura (a grade desenha em canvas, sem CSS). A alça acende com o mouse sobre o título.
   const desenharTitulo = useCallback<DrawHeaderCallback>(
     ({ ctx, column, theme, rect, hoverAmount }, desenharConteudo) => {
@@ -967,12 +1090,13 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       const id = (column as Coluna).id;
       if (!id) return; // coluna das caixas de marcar
       ctx.save();
-      if (OBRIGATORIAS.has(id)) {
+      const marca = OBRIGATORIAS.has(id) ? "*" : EXIGIDAS_EXTERIOR.has(id) && (id !== "ext:v_serv_moeda" || moedaNaLinha) ? "**" : "";
+      if (marca) {
         ctx.font = `${theme.headerFontStyle} ${theme.fontFamily}`;
         const x = rect.x + theme.cellHorizontalPadding + ctx.measureText(column.title).width + 3;
         ctx.fillStyle = cores.erro;
         ctx.textBaseline = "middle";
-        ctx.fillText("*", x, rect.y + rect.height / 2);
+        ctx.fillText(marca, x, rect.y + rect.height / 2);
       }
       const dir = rect.x + rect.width - 3;
       const meio = rect.y + rect.height / 2;
@@ -994,7 +1118,7 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       ctx.stroke();
       ctx.restore();
     },
-    [cores],
+    [cores, moedaNaLinha],
   );
   const ordemDeFabrica =
     ordemCompleta(undefined).every((id, i) => ORDEM[i] === id) && !Object.keys(preferencias.larguras_colunas_tabela ?? {}).length;
@@ -1004,13 +1128,16 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
   const alvo = linhasMarcadas.length ? linhasMarcadas.map((i) => linhas[i]) : linhas;
   const exportar = (formato: "xlsx" | "csv") =>
     baixar(`/api/tabela/exportar?formato=${formato}&aba_id=${abaId ?? ""}&colunas=${opcionaisVisiveis.join(",")}`).catch((e) => toast(e.message, "erro"));
+  const modelo: ColunasModelo = { locacao: abaDeLocacao, camposLoc, camposExterior, opcionais: opcionaisVisiveis };
   const itensExportar: ItemMenu[] = [
     { icone: "excel", rotulo: "Exportar Excel", detalhe: "arquivo .xlsx", acao: () => exportar("xlsx") },
     { icone: "texto", rotulo: "Exportar CSV", detalhe: "texto separado por ponto e vírgula", acao: () => exportar("csv") },
-    { icone: "modelo", rotulo: "Baixar modelo em branco", detalhe: "as colunas desta aba, para preencher", acao: () => baixarModelo(abaDeLocacao, opcionaisVisiveis, abaDeExterior) },
+    { icone: "modelo", rotulo: "Baixar modelo em branco", detalhe: "as colunas desta aba, para preencher", acao: () => baixarModelo(modelo) },
   ];
   // Coluna escondida com valor preenchido continua indo para a nota: o botão Colunas avisa com um ponto.
-  const escondidasComValor = COLUNAS_OPCIONAIS.some((c) => !opcionaisVisiveis.includes(c.id) && linhas.some((l) => !!l[c.id]));
+  const escondidasComValor =
+    COLUNAS_OPCIONAIS.some((c) => !opcionaisVisiveis.includes(c.id) && linhas.some((l) => !!l[c.id])) ||
+    GRUPOS_LOCACAO.some((g) => !gruposVisiveis[g] && usaGrupo(linhas, abaDeLocacao, g));
   const acrescentarClientesDaAba = () => {
     if (!aba) return;
     const presentes = new Set(linhas.map((l) => l.documento));
@@ -1228,12 +1355,11 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       />
       <p className="dica-grade">
         <span className="legenda-obrigatorio">
-          <b aria-hidden="true">*</b> Obrigatório{abaDeLocacao ? LEGENDA_LOCACAO[abaDeLocacao] : ""}.
+          <b aria-hidden="true">*</b> Obrigatório{abaDeLocacao ? legendaLocacao(abaDeLocacao, camposLoc) : ""}.
         </span>{" "}
         {abaDeExterior && (
           <>
-            Tomador no exterior: deixe o CNPJ/CPF vazio e preencha o país, o NIF (ou o motivo sem NIF: 1 dispensado, 2 não
-            exigido), o endereço no exterior e o valor na moeda da tributação.{" "}
+            <LegendaExterior />{" "}
           </>
         )}
         Selecione várias células arrastando ou com <kbd>Shift</kbd>, digite e tecle <kbd>Enter</kbd> para aplicar o valor a todas.
@@ -1264,6 +1390,8 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
         <DialogoColunas
           visiveis={opcionaisVisiveis}
           linhas={linhas}
+          locacao={abaDeLocacao}
+          grupos={gruposVisiveis}
           fechar={() => setColunasAberto(false)}
           mudar={(id, mostrar) =>
             salvarPreferencias({ colunas_opcionais_tabela: { ...(escolhaOpcionais ?? {}), [id]: mostrar } }).catch((e) =>
@@ -1276,10 +1404,8 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       {importar && (
         <Importar
           abaId={abaId}
-          locacao={abaDeLocacao}
-          exterior={abaDeExterior}
+          colunas={modelo}
           fechar={() => setImportar(false)}
-          opcionais={opcionaisVisiveis}
           concluido={(ls) => {
             // Planilha com as colunas opcionais preenchidas: elas aparecem (e ficam marcadas).
             const usadas = COLUNAS_OPCIONAIS.filter((c) => ls.some((l) => !!l[c.id]) && !opcionaisVisiveis.includes(c.id));
@@ -1315,6 +1441,9 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
             } else if (a && a.id !== abaRef.current) trocarAba(a.id);
           }}
         />
+      )}
+      {novoBem && (
+        <EditarBem inicial={{ tipo: tipoBem, nome: novoBem.nome }} tipoFixo fechar={() => setNovoBem(null)} salvo={novoBem.aoSalvar} />
       )}
       {avulsa && <NotaAvulsa fechar={() => setAvulsa(false)} admin={admin} />}
       {detalhe?.ultima_emissao && (
@@ -1400,31 +1529,51 @@ const EXEMPLO_EXTERIOR: [string, string, string, string][] = [
   ["Exemplo Serviços Lda", "", "2.300,00", "Desenvolvimento de sistema - {mes}/{ano}"],
 ];
 // Títulos iguais aos da exportação (o mesmo arquivo exportado volta pela importação).
-const TITULOS_BASE: { titulo: string; obrigatorio?: boolean; num?: boolean }[] = [
+const TITULOS_BASE: { titulo: string; obrigatorio?: boolean | "exterior"; num?: boolean }[] = [
   { titulo: "Nome do cliente" },
   { titulo: "CNPJ/CPF", obrigatorio: true, num: true },
   { titulo: "Valor", obrigatorio: true, num: true },
   { titulo: "Descrição", obrigatorio: true },
 ];
 
+const EXEMPLO_HOSPEDE: [string, string, string, string] = ["John Sample", "", "1.500,00", "Hospedagem de 03 a 07/{mes}"];
+
+/** Colunas da aba na tela: o modelo e a prévia da importação usam as mesmas. */
+type ColunasModelo = {
+  locacao: TipoLocacao;
+  camposLoc: typeof COLUNAS_LOCACAO;
+  camposExterior: typeof COLUNAS_DO_EXTERIOR;
+  opcionais: OptId[];
+};
+
 /** Colunas e linhas de exemplo do modelo: as de sempre e, na aba de aluguel, as do imóvel. */
-function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
-  const campos = camposLocacao(locacao);
+function modeloImportar({ locacao, camposLoc, camposExterior, opcionais }: ColunasModelo) {
+  const exterior = camposExterior.length > 0;
+  const bem = camposLoc.filter((c) => c.chave === NOME_BEM);
+  const resto = camposLoc.filter((c) => c.chave !== NOME_BEM);
+  // Com as duas formas de dizer o bem na tela, a 1ª linha do exemplo usa o nome do cadastro e a 2ª, os dados digitados.
+  const duas = bem.length > 0 && resto.some((c) => c.grupo === "loc_identificacao");
+  const exemploLoc = (c: (typeof camposLoc)[number], i: number) =>
+    duas && ((c.chave === NOME_BEM && i === 1) || (c.grupo === "loc_identificacao" && i === 0)) ? "" : c.exemplo[i];
+  const campoLoc = (c: (typeof camposLoc)[number]) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero });
   const titulos = [
     ...TITULOS_BASE,
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) => ({ titulo: c.title, obrigatorio: false, num: false })),
-    ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => ({ titulo: c.title, obrigatorio: false, num: c.numero })) : []),
-    ...campos.map((c) => ({ titulo: c.title, obrigatorio: c.obrigatorio, num: c.numero })),
+    ...bem.map(campoLoc),
+    ...camposExterior.map((c) => ({ titulo: c.title, obrigatorio: !!c.exigido && ("exterior" as const), num: c.numero })),
+    ...resto.map(campoLoc),
   ];
   const base =
     locacao === "moveis" ? EXEMPLO_BENS : locacao ? EXEMPLO_ALUGUEL : exterior ? EXEMPLO_EXTERIOR : EXEMPLO_IMPORTAR;
   const linhas = base.map((l, i) => [
-    ...l,
+    // Locação com tomador no exterior: um brasileiro e um estrangeiro na mesma aba.
+    ...(locacao && exterior && i === 1 ? EXEMPLO_HOSPEDE : l),
     ...COLUNAS_OPCIONAIS.filter((c) => opcionais.includes(c.id)).map((c) =>
       c.id === "competencia" ? ["", "30/11/2026"][i] ?? "" : ["", "Contrato 2026/015"][i] ?? "",
     ),
-    ...(exterior ? COLUNAS_DO_EXTERIOR.map((c) => (locacao ? "" : c.exemplo[i])) : []),
-    ...campos.map((c) => c.exemplo[i]),
+    ...bem.map((c) => exemploLoc(c, i)),
+    ...camposExterior.map((c) => (locacao ? (i === 1 ? c.exemplo[0] : "") : c.exemplo[i])),
+    ...resto.map((c) => exemploLoc(c, i)),
   ]);
   return { titulos, linhas };
 }
@@ -1432,8 +1581,9 @@ function modeloImportar(locacao: TipoLocacao, opcionais: OptId[] = [], exterior 
 const letraColuna = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letraColuna(Math.floor(i / 26) - 1) + letraColuna(i % 26));
 
 /** Modelo em CSV (separado por ";", com BOM para o Excel abrir os acentos), com as mesmas colunas da prévia. */
-function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = false) {
-  const { titulos, linhas } = modeloImportar(locacao, opcionais, exterior);
+function baixarModelo(colunas: ColunasModelo) {
+  const { locacao } = colunas;
+  const { titulos, linhas } = modeloImportar(colunas);
   const tabela = [titulos.map((t) => t.titulo), ...linhas];
   const csv = "\ufeff" + tabela.map((l) => l.map((c) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(";")).join("\r\n");
   const a = document.createElement("a");
@@ -1443,7 +1593,7 @@ function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = 
       ? "modelo-notas-locacao-de-bens.csv"
       : locacao
         ? "modelo-notas-aluguel.csv"
-        : exterior
+        : colunas.camposExterior.length
           ? "modelo-notas-exterior.csv"
           : "modelo-notas.csv";
   a.click();
@@ -1452,20 +1602,18 @@ function baixarModelo(locacao: TipoLocacao, opcionais: OptId[] = [], exterior = 
 
 function Importar({
   abaId,
-  locacao,
-  exterior,
-  opcionais,
+  colunas,
   fechar,
   concluido,
 }: {
   abaId: number | null;
-  locacao: TipoLocacao;
-  exterior: boolean;
-  opcionais: OptId[];
+  colunas: ColunasModelo;
   fechar: () => void;
   concluido: (l: Linha[]) => void;
 }) {
-  const modelo = modeloImportar(locacao, opcionais, exterior);
+  const { locacao, camposLoc } = colunas;
+  const exterior = colunas.camposExterior.length > 0;
+  const modelo = modeloImportar(colunas);
   const [modo, setModo] = useState<"substituir" | "acrescentar">("substituir");
   const [erro, setErro] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -1500,7 +1648,7 @@ function Importar({
           : locacao
             ? " (esta aba é de aluguel: entram também as colunas do imóvel)"
             : ""}
-        {exterior ? " (esta aba é de exportação: entram também as colunas do tomador no exterior, com o CNPJ/CPF vazio)" : ""}:
+        {exterior && !locacao ? " (esta aba é de exportação: entram também as colunas do tomador no exterior, com o CNPJ/CPF vazio)" : ""}:
       </p>
       <div className="importar__exemplo" role="region" aria-label="Exemplo de planilha" tabIndex={0}>
         <table>
@@ -1519,8 +1667,9 @@ function Importar({
                 <td key={t.titulo}>
                   {t.titulo}
                   {t.obrigatorio && (
-                    <b className="importar__obrigatorio" aria-label="obrigatório">
-                      {" "}*
+                    <b className="importar__obrigatorio" aria-label={t.obrigatorio === "exterior" ? "obrigatório para tomador no exterior" : "obrigatório"}>
+                      {" "}
+                      {t.obrigatorio === "exterior" ? "**" : "*"}
                     </b>
                   )}
                 </td>
@@ -1540,11 +1689,16 @@ function Importar({
       </div>
       <p className="importar__dica">
         <span className="legenda-obrigatorio">
-          <b aria-hidden="true">*</b> Obrigatório{locacao ? LEGENDA_LOCACAO[locacao] : ""}.
+          <b aria-hidden="true">*</b> Obrigatório{locacao ? legendaLocacao(locacao, camposLoc) : ""}.
         </span>{" "}
+        {exterior && (
+          <>
+            <LegendaExterior />{" "}
+          </>
+        )}
         A linha de títulos é opcional (sem ela, vale a ordem acima{locacao ? ", só para as 4 primeiras colunas" : ""}). O nome pode ficar vazio: o
         sistema busca pelo CNPJ.{" "}
-        <button type="button" className="btn-texto" onClick={() => baixarModelo(locacao, opcionais, exterior)}>
+        <button type="button" className="btn-texto" onClick={() => baixarModelo(colunas)}>
           Baixar modelo
         </button>
       </p>
@@ -1571,39 +1725,66 @@ function Importar({
   );
 }
 
-/** Botão "Colunas": liga e desliga as colunas opcionais (informações adicionais e competência). */
+const GRUPOS_LOCACAO: GrupoLocacao[] = ["loc_identificacao", "loc_outras"];
+/** Título e explicação dos grupos de colunas da locação; sem texto, o grupo não existe naquela aba. */
+const TEXTOS_GRUPO: Record<Exclude<TipoLocacao, null>, Partial<Record<GrupoLocacao, [string, string]>>> = {
+  imovel: {
+    loc_identificacao: ["Endereço do imóvel na linha", "CEP, endereço, inscrição imobiliária e CIB, para o imóvel que não está no cadastro de Bens."],
+    loc_outras: ["Outras parcelas do aluguel", "Copropriedade, valor total, emolumentos, redutor social e outras parcelas."],
+  },
+  moveis: {
+    loc_identificacao: ["NCM e descrição na linha", "Para o equipamento que não está no cadastro de Bens."],
+  },
+};
+
+/** Botão "Colunas": liga e desliga as colunas opcionais (informações adicionais, competência e grupos da locação). */
 function DialogoColunas({
   visiveis,
   linhas,
+  locacao,
+  grupos,
   mudar,
   fechar,
 }: {
   visiveis: OptId[];
   linhas: Linha[];
-  mudar: (id: OptId, mostrar: boolean) => void;
+  locacao: TipoLocacao;
+  grupos: Record<GrupoLocacao, boolean>;
+  mudar: (id: OptId | GrupoLocacao, mostrar: boolean) => void;
   fechar: () => void;
 }) {
+  const itens: { id: OptId | GrupoLocacao; title: string; explicacao: string; visivel: boolean; preenchidas: number }[] = [
+    ...COLUNAS_OPCIONAIS.map((c) => ({
+      id: c.id,
+      title: c.title,
+      explicacao: c.explicacao,
+      visivel: visiveis.includes(c.id),
+      preenchidas: linhas.filter((l) => !!l[c.id]).length,
+    })),
+    ...GRUPOS_LOCACAO.flatMap((g) => {
+      const textos = locacao && TEXTOS_GRUPO[locacao][g];
+      if (!textos) return [];
+      return [{ id: g, title: textos[0], explicacao: textos[1], visivel: grupos[g], preenchidas: linhas.filter((l) => usaGrupo([l], locacao, g)).length }];
+    }),
+  ];
   return (
     <Dialogo titulo="Colunas da tabela" fechar={fechar}>
       <p style={{ marginTop: 0 }}>Nome, CNPJ/CPF, Valor e Descrição aparecem sempre. Estas são opcionais:</p>
-      {COLUNAS_OPCIONAIS.map((c) => {
-        const preenchidas = linhas.filter((l) => !!l[c.id]).length;
-        return (
+      {itens.map((c) => (
           <label key={c.id} className="campo-check" style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 14 }}>
-            <input type="checkbox" checked={visiveis.includes(c.id)} onChange={(e) => mudar(c.id, e.target.checked)} />
+            <input type="checkbox" checked={c.visivel} onChange={(e) => mudar(c.id, e.target.checked)} />
             <span>
               <b>{c.title}</b>
-              {preenchidas > 0 && (
+              {c.preenchidas > 0 && (
                 <span className="num" style={{ marginLeft: 8, color: "var(--grafite)" }}>
-                  {preenchidas} linha(s) preenchida(s)
+                  {c.preenchidas} linha(s) preenchida(s)
                 </span>
               )}
               <br />
               <small>{c.explicacao}</small>
             </span>
           </label>
-        );
-      })}
+      ))}
       <p style={{ marginBottom: 0 }}>
         <small>Coluna escondida com algo preenchido continua indo para a nota.</small>
       </p>

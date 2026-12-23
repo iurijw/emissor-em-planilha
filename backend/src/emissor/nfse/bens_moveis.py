@@ -63,6 +63,12 @@ def _indice() -> list[tuple[str, str, str]]:
     return [(c, d, _sem_acento(d)) for c, d in _tabela()["ncm"].items()]
 
 
+def descricao_curta(ncm: str | None) -> str:
+    """Descrição da tabela NCM no tamanho que a nota aceita (vazia se o NCM não existe)."""
+    d = descricao_ncm(ncm) or ""
+    return (d if len(d) <= MAX_DESCRICAO else d[: MAX_DESCRICAO - 3].rstrip() + "...").replace(";", ",")
+
+
 def buscar_ncm(termo: str, limite: int = 30) -> list[dict[str, str]]:
     """NCM pelo código (prefixo, com ou sem pontos) ou por palavras da descrição (todas presentes, sem acento)."""
     termo = (termo or "").strip()
@@ -128,8 +134,7 @@ def bens(loc: dict | None) -> tuple[list[Bem], list[str]]:
             continue
         desc = descs[i] if len(descs) > 1 else descs[0] if descs else ""
         if not desc:  # sem descrição digitada: a da tabela NCM, encurtada
-            desc = descricao_ncm(ncm) or ""
-            desc = desc if len(desc) <= MAX_DESCRICAO else desc[: MAX_DESCRICAO - 3].rstrip() + "..."
+            desc = descricao_curta(ncm)
         if len(desc) > MAX_DESCRICAO:
             erros.append(f"{rotulo}descrição do bem com {len(desc)} caracteres (máximo {MAX_DESCRICAO}).")
             continue
