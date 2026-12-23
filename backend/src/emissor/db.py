@@ -161,6 +161,21 @@ class Tributacao(SQLModel, table=True):
         return json.loads(self.dados_json or "{}")
 
 
+class Bem(SQLModel, table=True):
+    """Imóvel ou equipamento que a empresa aluga (``services/bens.py``): a planilha o chama pelo nome."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    empresa_id: int | None = Field(default=None, index=True)
+    tipo: str = "imovel"  # imovel (99.03) | equipamento (99.04.01)
+    nome: str  # único por empresa, sem acento e sem caixa (conferido em services/bens)
+    dados_json: str = "{}"  # chaves de nfse/locacao.py ou nfse/bens_moveis.py
+    criado_em: NaiveDatetime = Field(default_factory=agora)
+    atualizado_em: NaiveDatetime = Field(default_factory=agora)
+
+    def dados(self) -> dict[str, Any]:
+        return json.loads(self.dados_json or "{}")
+
+
 class Aba(SQLModel, table=True):
     """Aba da tabela de notas. Sem tributação = padrões das configurações.
 
@@ -521,7 +536,7 @@ def _acrescentar_colunas(eng: Engine) -> None:
                     con.exec_driver_sql(f'ALTER TABLE "{tabela.name}" ADD COLUMN "{col.name}" {tipo}')
 
 
-TABELAS_DA_EMPRESA = ("aba", "linha_tabela", "tributacao", "lote", "emissao", "evento_nfse")
+TABELAS_DA_EMPRESA = ("aba", "linha_tabela", "tributacao", "bem", "lote", "emissao", "evento_nfse")
 
 
 def _copia_de_seguranca(eng: Engine, motivo: str) -> None:

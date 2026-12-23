@@ -204,9 +204,9 @@ def pesquisadas(usuario_id: int, admin: bool, pedidas: str | list[int] | None) -
 
 
 def _modelos():
-    from emissor.db import Aba, Emissao, EventoNFSe, LinhaTabela, Lote, Tributacao
+    from emissor.db import Aba, Bem, Emissao, EventoNFSe, LinhaTabela, Lote, Tributacao
 
-    return (Aba, Emissao, EventoNFSe, LinhaTabela, Lote, Tributacao)
+    return (Aba, Bem, Emissao, EventoNFSe, LinhaTabela, Lote, Tributacao)
 
 
 def _filtrar(state: ORMExecuteState) -> None:

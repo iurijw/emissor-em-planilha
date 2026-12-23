@@ -127,7 +127,9 @@ class Acesso:
 COLUNAS_TABELA = ("nome", "documento", "valor", "descricao", "situacao")
 PREFERENCIAS = ("aviso_2fa_dispensado", "colunas_tabela", "larguras_colunas_tabela", "colunas_opcionais_tabela")
 COLUNAS_OPCIONAIS_TABELA = ("info_adicional", "competencia")
-_COLUNA_LARGURA = re.compile(r"(loc:)?[a-z_]{1,40}")
+# Grupos de colunas das abas de locação que também se mostram ou escondem (não entram na ordem arrastada).
+GRUPOS_LOCACAO_TABELA = ("loc_identificacao", "loc_outras")
+_COLUNA_LARGURA = re.compile(r"(loc:|ext:)?[a-z_]{1,40}")
 
 
 def _preferencia_valida(chave: str, valor: object) -> object | None:
@@ -145,7 +147,11 @@ def _preferencia_valida(chave: str, valor: object) -> object | None:
         # {coluna opcional: mostrar?}; sem a chave, a coluna aparece só quando alguma linha a usa.
         if not isinstance(valor, dict):
             return None
-        return {c: bool(v) for c, v in valor.items() if c in COLUNAS_OPCIONAIS_TABELA and isinstance(v, bool)}
+        return {
+            c: bool(v)
+            for c, v in valor.items()
+            if c in COLUNAS_OPCIONAIS_TABELA + GRUPOS_LOCACAO_TABELA and isinstance(v, bool)
+        }
     if chave == "larguras_colunas_tabela":
         # {coluna: largura em px} das colunas que o usuário arrastou (também as do imóvel, "loc:<campo>").
         if not isinstance(valor, dict):

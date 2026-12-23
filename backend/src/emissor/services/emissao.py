@@ -63,6 +63,7 @@ from emissor.nfse.models import (
 from emissor.nfse.tributos import calcular as calcular_tributos
 from emissor.nfse.xml_reader import NFSeDoc
 from emissor.services import arquivos, competencia, variaveis, webhooks
+from emissor.services import bens as bens_service
 from emissor.services import certificado as cert_service
 from emissor.services import tributacao as trib_service
 from emissor.services.clientes import para_tomador
@@ -129,6 +130,7 @@ def validar_linhas(
     erros_aba = _erros_tributacao_abas(s, list(abas.values()))
     base = obter_config(s).config_fiscal()
     efetivas: dict[int | None, ConfigFiscal | None] = {}
+    cadastro = bens_service.Cadastro(s)
 
     def efetiva(aba) -> ConfigFiscal | None:
         chave = aba.id if aba is not None else None
@@ -148,12 +150,14 @@ def validar_linhas(
         cfg_ef = efetiva(aba)
         iss_retido = cfg_ef is not None and cfg_ef.tp_ret_issqn in ("2", "3")
         erros_ext: list[str] = []
+        erros_bem: list[str] = []
         nota = (notas or {}).get(ln.id)
         if nota is None:
             # Linha da tabela: o imóvel e o tomador no exterior vêm das colunas dela.
             tomador_ext, moeda, erros_ext = ext_tomador.da_linha(ln.exterior(), ln.nome)
-            nota = DadosNota(locacao=ln.locacao(), tomador_exterior=tomador_ext, v_serv_moeda=moeda)
-            v.erros.extend(erros_ext)
+            locacao, erros_bem = cadastro.completar(ln.locacao(), cfg_ef.c_trib_nac if cfg_ef else None)
+            nota = DadosNota(locacao=locacao, tomador_exterior=tomador_ext, v_serv_moeda=moeda)
+            v.erros.extend(erros_ext + erros_bem)
             if tomador_ext is not None and (ln.documento or "").strip():
                 v.erros.append(
                     "Linha com CNPJ/CPF e com dados do tomador no exterior: para tomador no exterior, deixe o CNPJ/CPF "
@@ -201,9 +205,10 @@ def validar_linhas(
                         else "Use uma tributação de exportação ou com “O tomador fica no exterior?” marcado."
                     )
                 )
-            if (not nota.v_serv_moeda or nota.v_serv_moeda <= 0) and not any(
-                "moeda estrangeira" in e for e in erros_ext
-            ):
+            v_moeda = valor_na_moeda(cfg_ef, nota.v_serv_moeda, _valor(ln.valor))
+            # Em reais, o que falta é o próprio valor da nota, que a conferência acusa mais abaixo.
+            falta_moeda = (not v_moeda or v_moeda <= 0) and cfg_ef.comex_tp_moeda != codes.MOEDA_REAL
+            if falta_moeda and not any("moeda estrangeira" in e for e in erros_ext):
                 v.erros.append(
                     "Operação com o exterior: informe o valor do serviço na moeda estrangeira"
                     + (" (coluna “Valor na moeda estrangeira”)." if na_tabela else ".")
@@ -242,7 +247,8 @@ def validar_linhas(
                 )
         if cfg_ef is not None:
             v.erros.extend(_erros_obra_evento(cfg_ef, nota, na_tabela=ln.aba_id is not None))
-            v.erros.extend(_erros_locacao(cfg_ef, nota, valor, ambiente))
+            if not erros_bem:  # com o bem fora do cadastro, "falta o CEP" só confundiria
+                v.erros.extend(_erros_locacao(cfg_ef, nota, valor, ambiente))
         ajuste = nota.ajuste_bc(valor) if valor is not None else None
         if cfg_ef is not None and ajuste is not None and (erro := dps_builder.erro_ajuste_bc(cfg_ef)):
             v.erros.append(erro)
@@ -293,6 +299,13 @@ def validar_linhas(
             v.erros.append("Esta linha já está em uma emissão em andamento.")
         res.append(v)
     return res
+
+
+def valor_na_moeda(cfg: ConfigFiscal, digitado: Decimal | None, valor: Decimal | None) -> Decimal | None:
+    """``comExt/vServMoeda``: o digitado ou, com a tributação em Real, o próprio valor da nota (nada a repetir)."""
+    if digitado is None and cfg.comex_tp_moeda == codes.MOEDA_REAL:
+        return valor
+    return digitado
 
 
 def _erros_obra_evento(cfg: ConfigFiscal, nota: DadosNota, *, na_tabela: bool) -> list[str]:
@@ -558,13 +571,16 @@ def criar_lote(linha_ids: list[int]) -> Lote:
             raise LoteError(f"{len(com_erro)} linha(s) com erro. Corrija antes de emitir.", com_erro)
         _exigir_aliquotas(aliquotas_iss(s, linhas))
         abas = {a.id: a for a in trib_service.garantir_abas(s)}
+        cadastro = bens_service.Cadastro(s)
         itens, extras = [], []
         for ln in linhas:
             nome_trib, dados_trib = trib_service.tributacao_da_aba(s, abas.get(ln.aba_id))
             itens.append((ln.id, ln.nome, ln.documento, ln.valor, ln.descricao, nome_trib, dados_trib))
             # Os dados do imóvel ou dos bens vão com a nota (cópia, como a tributação): só nas abas de locação.
             cfg_ln = aplicar_tributacao(cfg.config_fiscal(), dados_trib)
-            locacao = ln.locacao() if codes.tem_dados_locacao(cfg_ln.c_trib_nac) else None
+            locacao = None
+            if codes.tem_dados_locacao(cfg_ln.c_trib_nac):
+                locacao = cadastro.completar(ln.locacao(), cfg_ln.c_trib_nac)[0]
             tomador_ext, moeda, _ = ext_tomador.da_linha(ln.exterior(), ln.nome)
             if tomador_ext is not None:  # o NIF fica no lugar do CNPJ/CPF, como na nota avulsa
                 itens[-1] = (ln.id, ln.nome, tomador_ext.get("nif") or "", *itens[-1][3:])
@@ -574,7 +590,9 @@ def criar_lote(linha_ids: list[int]) -> Lote:
                     "nota": DadosNota(
                         locacao=locacao,
                         tomador_exterior=tomador_ext,
-                        v_serv_moeda=moeda if exige_comext(cfg_ln, tomador_ext is not None) else None,
+                        v_serv_moeda=valor_na_moeda(cfg_ln, moeda, _valor(ln.valor))
+                        if exige_comext(cfg_ln, tomador_ext is not None)
+                        else None,
                         **dados_opcionais(ln),
                     ),
                     "aba_id": aba.id if aba else None,
@@ -691,6 +709,9 @@ def criar_avulsas(
             except LoteError as exc:
                 erros.append({"indice": i, "referencia_externa": referencias[i], "erros": [exc.mensagem]})
                 continue
+            cfg_n = aplicar_tributacao(cfg.config_fiscal(), n.tributacao)
+            if exige_comext(cfg_n, n.nota.tomador() is not None):
+                n.nota.v_serv_moeda = valor_na_moeda(cfg_n, n.nota.v_serv_moeda, _valor(n.valor))
             itens.append((None, ln.nome, ln.documento, ln.valor, ln.descricao, n.tributacao_nome, n.tributacao))
             extras.append({"nota": n.nota, "referencia_externa": referencias[i], "origem": origem})
         if erros:

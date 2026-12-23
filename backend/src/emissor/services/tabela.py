@@ -151,10 +151,31 @@ def _mapear_locacao(cab: list) -> dict[str, int]:
                 nomes = {_norm(rotulo), *(_norm(x) for x in sinonimos.get(campo, ()))}
                 if campo not in mapa and n in nomes:
                     mapa[campo] = i
+    # "Imóvel" e "Equipamento" sozinhos são o nome no cadastro de bens. Ao lado do CEP (sem coluna de endereço) ou do
+    # NCM (sem coluna de descrição) continuam sendo o endereço e a descrição, como nas planilhas de antes do cadastro.
+    nomes = [_norm(c) for c in cab]
+    for rotulo, com, dono in (("imovel", "cep", "logradouro"), ("equipamento", "ncm", "bem")):
+        if rotulo not in nomes:
+            continue
+        i = nomes.index(rotulo)
+        if mapa.get(dono) == i:
+            outra = next((j for j, c in enumerate(cab) if j != i and _norm(c) in _nomes_do_campo(dono)), None)
+            if outra is None and com in mapa:
+                continue
+            mapa.pop(dono)
+            if outra is not None:
+                mapa[dono] = outra
+        mapa.setdefault(loc_imovel.NOME_BEM, i)
     if "ncm" not in mapa:
         for campo in bens_moveis.CAMPOS:
-            mapa.pop(campo, None)
+            if campo != "quantidade" or loc_imovel.NOME_BEM not in mapa:
+                mapa.pop(campo, None)
     return mapa
+
+
+def _nomes_do_campo(campo: str) -> set[str]:
+    rotulo = (loc_imovel.CAMPOS | bens_moveis.CAMPOS)[campo]
+    return {_norm(x) for x in (rotulo, *(loc_imovel.SINONIMOS | bens_moveis.SINONIMOS).get(campo, ()))}
 
 
 def _mapear_exterior(cab: list) -> dict[str, int]:
@@ -415,6 +436,9 @@ def _linhas_para_resultado(linhas: list[list]) -> ResultadoImportacao:
                 competencia=_competencia_celula(cel(row, "competencia")),
             )
         )
+    if loc_imovel.NOME_BEM in mapa_loc:
+        titulo = str(linhas[achado[0]][mapa_loc[loc_imovel.NOME_BEM]]).strip()
+        res.informacoes.append(f"Coluna “{titulo}” reconhecida: é o nome do bem no cadastro (Bens).")
     imovel = [loc_imovel.CAMPOS[c] for c in mapa_loc if c in loc_imovel.CAMPOS]
     if imovel:
         res.informacoes.append(
@@ -462,7 +486,8 @@ def _limitar(linhas) -> list[list]:
     return saida
 
 
-def importar(nome_arquivo: str, conteudo: bytes) -> ResultadoImportacao:
+def ler_linhas(nome_arquivo: str, conteudo: bytes) -> list[list]:
+    """Células da primeira aba do Excel ou do CSV, com os limites de tamanho."""
     if len(conteudo) > MAX_BYTES_IMPORTACAO:
         raise ImportacaoError("Arquivo grande demais (máx. 10 MB).")
     ext = nome_arquivo.lower().rsplit(".", 1)[-1] if "." in nome_arquivo else ""
@@ -472,7 +497,7 @@ def importar(nome_arquivo: str, conteudo: bytes) -> ResultadoImportacao:
         except Exception as exc:  # openpyxl lança vários tipos para arquivo inválido
             raise ImportacaoError(f"Não foi possível ler a planilha: {exc}") from exc
         ws = wb.worksheets[0]
-        return _linhas_para_resultado(_limitar(ws.iter_rows(values_only=True)))
+        return _limitar(ws.iter_rows(values_only=True))
     if ext in ("csv", "txt"):
         for enc in ("utf-8-sig", "cp1252"):
             try:
@@ -484,8 +509,12 @@ def importar(nome_arquivo: str, conteudo: bytes) -> ResultadoImportacao:
             dialeto = csv.Sniffer().sniff(texto[:4096], delimiters=";,\t")
         except csv.Error:
             dialeto = _PontoEVirgula
-        return _linhas_para_resultado(_limitar(csv.reader(io.StringIO(texto), dialeto)))
+        return _limitar(csv.reader(io.StringIO(texto), dialeto))
     raise ImportacaoError("Formato não suportado. Use .xlsx ou .csv.")
+
+
+def importar(nome_arquivo: str, conteudo: bytes) -> ResultadoImportacao:
+    return _linhas_para_resultado(ler_linhas(nome_arquivo, conteudo))
 
 
 _INICIO_FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -512,11 +541,13 @@ COLUNAS_BENS_MOVEIS = list(bens_moveis.CAMPOS)
 
 def _colunas_locacao(locacao: str | bool | None) -> list[tuple[str, str]]:
     """(chave, rótulo) das colunas da locação: ``"imovel"`` (ou True), ``"moveis"`` ou nenhuma."""
-    if locacao == "moveis":
-        return [(c, bens_moveis.CAMPOS[c]) for c in COLUNAS_BENS_MOVEIS]
-    if locacao:
-        return [(c, loc_imovel.CAMPOS[c]) for c in COLUNAS_LOCACAO]
-    return []
+    if not locacao:
+        return []
+    tipo = "moveis" if locacao == "moveis" else "imovel"
+    nome = (loc_imovel.NOME_BEM, loc_imovel.ROTULOS_NOME_BEM[tipo])
+    if tipo == "moveis":
+        return [nome, *((c, bens_moveis.CAMPOS[c]) for c in COLUNAS_BENS_MOVEIS)]
+    return [nome, *((c, loc_imovel.CAMPOS[c]) for c in COLUNAS_LOCACAO)]
 
 
 def _locacao_valores(ln: dict, locacao: str | bool | None) -> list:

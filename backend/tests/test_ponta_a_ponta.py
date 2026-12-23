@@ -1839,6 +1839,23 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     ).json()
     assert prefs["colunas_opcionais_tabela"] == {"competencia": True}
 
+    larguras = {"ext:c_pais": 180, "loc:nome_bem": 200}
+    prefs = ok(api.put("/api/auth/preferencias", json={"larguras_colunas_tabela": larguras})).json()
+    assert prefs["larguras_colunas_tabela"] == larguras
+    grupos = {"loc_identificacao": True, "loc_outras": False}
+    prefs = ok(api.put("/api/auth/preferencias", json={"colunas_opcionais_tabela": grupos})).json()
+    assert prefs["colunas_opcionais_tabela"] == grupos
+
+    # Cadastro de bens para locação
+    bem = {"tipo": "equipamento", "nome": "Andaime", "dados": {"ncm": "7308.40.00"}}
+    bem_id = ok(api.post("/api/bens", json=bem)).json()["id"]
+    ok(api.put(f"/api/bens/{bem_id}", json=bem))
+    ok(api.put("/api/bens/999", json=bem), 404)
+    assert [b["id"] for b in ok(api.get("/api/bens")).json()] == [bem_id]
+    csv_bens = b"Nome na planilha;NCM\nAndaime;73084000\n"
+    assert ok(api.post("/api/bens/importar", files={"arquivo": ("b.csv", csv_bens)})).json()["alterados"] == 1
+    ok(api.delete(f"/api/bens/{bem_id}"))
+
     # Usuários e convite
     convite = ok(api.post("/api/usuarios", json={"email": "op@exemplo.com.br", "nome": "Op"})).json()
     token = convite["link"].split("token=")[1]
@@ -2116,3 +2133,217 @@ def test_opcoes_da_instalacao_criadas_por_duas_requisicoes_ao_mesmo_tempo(api, m
     with sessao() as s:
         assert db.obter_instancia(s).id == 1
     assert vezes["n"] == 1
+
+
+def _tributacao_de_aluguel(api, **campos) -> dict:
+    dados = {
+        "c_trib_nac": "990301",
+        "c_trib_mun": None,
+        "c_nbs": "110021000",
+        "trib_issqn": "4",
+        "ibscbs": True,
+        "ibscbs_c_ind_op": "020101",
+        "ibscbs_c_class_trib": "200027",
+        "cst_pis_cofins": "01",
+        "p_aliq_pis": "0,65",
+        "p_aliq_cofins": "3",
+    }
+    r = api.post("/api/tributacoes", json={"nome": "Temporada", "dados": dados | campos})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_cadastro_de_bens_e_estrangeiro_na_mesma_aba(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """O imóvel vem do cadastro pelo nome; brasileiro e estrangeiro saem da mesma aba, sem repetir o valor em Real."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    _regime(api, op_simp_nac="1", reg_ap_trib_sn=None, p_tot_trib_sn=None)
+    endereco = {"cep": "88010-400", "logradouro": "Rua das Flores", "numero": "120", "c_mun": "4205407"}
+
+    # Cadastro: o que falta é recusado com a mesma regra da nota.
+    r = api.post("/api/bens", json={"tipo": "imovel", "nome": "Chalé 1", "dados": {"logradouro": "Rua"}})
+    assert r.status_code == 400 and "CEP do imóvel" in r.text
+    assert api.post("/api/bens", json={"tipo": "imovel", "nome": "A; B", "dados": endereco}).status_code == 400
+    assert api.post("/api/bens", json={"tipo": "barco", "nome": "A", "dados": endereco}).status_code == 400
+    r = api.post("/api/bens", json={"tipo": "equipamento", "nome": "Betoneira", "dados": {"ncm": "00000000"}})
+    assert r.status_code == 400 and "E0973" in r.text
+    r = api.post("/api/bens", json={"tipo": "imovel", "nome": "Chalé 1", "dados": endereco | {"p_copropriedade": 100}})
+    assert r.status_code == 200, r.text
+    chale = r.json()
+    assert chale["dados"] == endereco | {"cep": "88010400"} and chale["municipio"] == "Florianópolis / SC"
+    assert api.post("/api/bens", json={"tipo": "imovel", "nome": "chale 1", "dados": endereco}).status_code == 400
+    meio = {"c_cib": "12345678", "p_copropriedade": "50"}
+    assert api.post("/api/bens", json={"tipo": "imovel", "nome": "Sala 2", "dados": meio}).status_code == 200
+
+    exterior = {
+        "comex_md_prestacao": "2",
+        "comex_vinc_prest": "0",
+        "comex_tp_moeda": "790",
+        "comex_mec_af_p": "01",
+        "comex_mec_af_t": "01",
+        "comex_mov_temp_bens": "1",
+        "comex_mdic": "0",
+    }
+    t = _tributacao_de_aluguel(api, **exterior)
+    aba = api.post("/api/abas", json={"nome": "Temporada", "tributacao_id": t["id"]}).json()
+    hospede = {
+        "c_pais": "Estados Unidos",
+        "nif": "98-7654321",
+        "logradouro": "5th Avenue",
+        "numero": "100",
+        "bairro": "Manhattan",
+        "cidade": "New York",
+        "estado": "NY",
+        "c_end_post": "10001",
+    }
+    base = {"descricao": "Hospedagem", "documento": TOMADOR_CPF, "nome": "MARIA EXEMPLO"}
+    ids = _linhas(
+        api,
+        [
+            base | {"valor": "1000", "locacao": {"nome_bem": "chalé 1", "iptu": "50"}},
+            {
+                "nome": "JOHN SAMPLE",
+                "documento": "",
+                "valor": "1500",
+                "descricao": "Hospedagem",
+                "locacao": {"nome_bem": "Chalé 1"},
+                "exterior": hospede,
+            },
+            base | {"valor": "800", "locacao": {"nome_bem": "Sala 2"}},
+            base | {"valor": "800", "locacao": {"nome_bem": "Chalé 9"}},
+            base | {"valor": "800", "locacao": {"nome_bem": "Chalé 1", "cep": "88010400"}},
+            base | {"valor": "800", "locacao": {"nome_bem": "Chalé 1; Sala 2"}},
+        ],
+        aba["id"],
+    )
+    v = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()["linhas"]
+    assert [x["erros"] for x in v[:3]] == [[], [], []]
+    assert v[3]["erros"] == ["“Chalé 9” não está no cadastro de bens. Cadastre em Bens ou escolha um da lista."]
+    assert len(v[4]["erros"]) == 1 and "deixe só um dos dois" in v[4]["erros"][0]
+    assert v[5]["erros"] == ["Um imóvel por nota: separe os imóveis em linhas diferentes."]
+
+    # Trocar o nome no cadastro troca nas linhas; os usos contam as linhas.
+    r = api.put(f"/api/bens/{chale['id']}", json={"tipo": "imovel", "nome": "Chalé Azul", "dados": endereco})
+    assert r.status_code == 200 and r.json()["linhas"] == 4
+    linhas = api.get("/api/tabela", params={"aba_id": aba["id"]}).json()["linhas"]
+    assert linhas[0]["locacao"]["nome_bem"] == "Chalé Azul" and linhas[5]["locacao"]["nome_bem"] == "Chalé Azul; Sala 2"
+
+    # Exportar e importar levam o nome do bem.
+    xlsx = api.get("/api/tabela/exportar", params={"aba_id": aba["id"]}).content
+    r = api.post(
+        "/api/tabela/importar",
+        params={"aba_id": aba["id"], "modo": "substituir"},
+        files={"arquivo": ("temporada.xlsx", xlsx)},
+    )
+    assert any("Imóvel" in i for i in r.json()["informacoes"])
+    linhas = r.json()["linhas"]
+    assert linhas[0]["locacao"] == {"nome_bem": "Chalé Azul", "iptu": "50"}
+
+    lote = _emitir(api, [ln["id"] for ln in linhas[:3]])
+    doc = _conferir_nota(api, sim, lote["emissoes"][0], documento=TOMADOR_CPF, valor="1000.00")
+    assert doc.dps("IBSCBS/imovel/gUnidImob/end/xLgr") == "Rua das Flores"
+    assert doc.dps("serv/comExt/tpMoeda") is None  # brasileiro: sem comércio exterior
+    fora = lote["emissoes"][1]
+    assert fora["status"] == "autorizada", fora.get("erro")
+    doc = NFSeDoc.from_bytes(api.get(f"/api/emissoes/{fora['id']}/xml").content)
+    assert doc.dps("serv/comExt/tpMoeda") == "790" and doc.dps("serv/comExt/vFatura") == "1500.00"
+    assert doc.dps("IBSCBS/imovel/gUnidImob/end/CEP") == "88010400"
+    doc = _conferir_nota(api, sim, lote["emissoes"][2], documento=TOMADOR_CPF, valor="800.00")
+    assert doc.dps("IBSCBS/imovel/gUnidImob/cCIB") == "12345678"
+    assert doc.dps("IBSCBS/imovel/gLocacao/vTotOper") == "1600.00"
+    copia = api.get(f"/api/emissoes/{lote['emissoes'][0]['id']}/copia").json()["nota"]["locacao"]
+    assert copia["logradouro"] == "Rua das Flores" and "nome_bem" not in copia
+
+    # Nota avulsa para fora do Brasil em Real: o valor na moeda também é o da nota.
+    avulsa = {
+        "valor": "900",
+        "descricao": "Hospedagem",
+        "tributacao_id": t["id"],
+        "locacao": endereco,
+        "tomador_exterior": {**hospede, "nome": "JOHN SAMPLE", "c_pais": "US"},
+    }
+    r = api.post("/api/avulsa", json=avulsa)
+    assert r.status_code == 200, r.text
+    api.worker.processar_lote(r.json()["id"])
+    e = api.get(f"/api/lotes/{r.json()['id']}").json()["emissoes"][0]
+    assert e["status"] == "autorizada", e.get("erro")
+    doc = NFSeDoc.from_bytes(api.get(f"/api/emissoes/{e['id']}/xml").content)
+    assert doc.dps("serv/comExt/vFatura") == "900.00"
+
+    # Excluído do cadastro: a linha acusa na conferência; a nota já emitida não muda.
+    assert api.delete(f"/api/bens/{chale['id']}").status_code == 200
+    assert api.delete(f"/api/bens/{chale['id']}").status_code == 404
+    v = api.post("/api/tabela/validar", json={"linha_ids": [linhas[0]["id"]]}).json()["linhas"]
+    assert "não está no cadastro" in v[0]["erros"][0]
+
+
+def test_equipamentos_do_cadastro_na_planilha(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """Locação de bens móveis (99.04.01) com os equipamentos do cadastro, vários na mesma nota, e a importação dele."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    _regime(api, op_simp_nac="1", reg_ap_trib_sn=None, p_tot_trib_sn=None)
+    csv = (
+        "Nome na planilha;Tipo;CEP;Endereço;Número;Município;NCM;Descrição na nota\r\n"
+        "Gerador;Equipamento;;;;;8502.11.10;Grupo gerador a diesel, 10 kVA\r\n"
+        "Andaime;;;;;;73084000;\r\n"
+        "Sala 1;Imóvel;88010-400;Rua das Flores;45;Florianópolis / SC;;\r\n"
+        "Sala 2;Imóvel;88010-400;Rua das Flores;46;Cidade Nenhuma / SC;;\r\n"
+        "Quebrado;Equipamento;;;;;123;\r\n"
+    )
+    r = api.post("/api/bens/importar", files={"arquivo": ("bens.csv", csv.encode())})
+    assert r.status_code == 200, r.text
+    assert (r.json()["criados"], r.json()["alterados"], len(r.json()["avisos"])) == (3, 0, 2)
+    r = api.post("/api/bens/importar", files={"arquivo": ("bens.csv", csv.encode())})
+    assert (r.json()["criados"], r.json()["alterados"]) == (0, 3)
+    assert api.post("/api/bens/importar", files={"arquivo": ("b.csv", b"a;b\r\n1;2\r\n")}).status_code == 400
+    bens = api.get("/api/bens").json()
+    assert [b["nome"] for b in bens] == ["Sala 1", "Andaime", "Gerador"]
+    assert bens[0]["dados"]["c_mun"] == "4205407" and bens[1]["descricao_ncm"]
+
+    campos = {
+        "c_trib_nac": "990401",
+        "c_nbs": "110111100",
+        "ibscbs_c_ind_op": "010101",
+        "ibscbs_c_class_trib": "000001",
+    }
+    t = _tributacao_de_aluguel(api, **campos)
+    aba = api.post("/api/abas", json={"nome": "Equipamentos", "tributacao_id": t["id"]}).json()
+    planilha = (
+        "Nome do cliente;CNPJ/CPF;Valor;Descrição;Equipamento;Quantidade\r\n"
+        f"X;{TOMADOR_CNPJ};4800;Locação;Gerador; 2\r\n"
+        f"X;{TOMADOR_CNPJ};900;Locação;andaime; gerador\r\n"
+    ).replace("andaime; gerador", '"andaime; gerador";"3; 1"')
+    r = api.post("/api/tabela/importar", params={"aba_id": aba["id"]}, files={"arquivo": ("n.csv", planilha.encode())})
+    linhas = r.json()["linhas"]
+    assert linhas[0]["locacao"] == {"nome_bem": "Gerador", "quantidade": "2"}
+    ids = [ln["id"] for ln in linhas]
+    assert [x["erros"] for x in api.post("/api/tabela/validar", json={"linha_ids": ids}).json()["linhas"]] == [[], []]
+    lote = _emitir(api, ids)
+    doc = _conferir_nota(api, sim, lote["emissoes"][0], documento=TOMADOR_CNPJ, valor="4800.00")
+    assert doc.dps("IBSCBS/bensMoveis/cNCMBemMovel") == "85021110"
+    assert doc.dps("IBSCBS/bensMoveis/xNCMBemMovel") == "Grupo gerador a diesel, 10 kVA"
+    assert doc.dps("IBSCBS/bensMoveis/qtdNCMBemMovel") == "2"
+    xml = api.get(f"/api/emissoes/{lote['emissoes'][1]['id']}/xml").text
+    assert xml.count("<bensMoveis>") == 2 and "<qtdNCMBemMovel>3<" in xml
+
+    # Imóvel numa aba de equipamentos.
+    ids = _linhas(api, [{"nome": "X", "documento": TOMADOR_CNPJ, "valor": "1", "descricao": "L",
+                         "locacao": {"nome_bem": "Sala 1"}}], aba["id"])  # fmt: skip
+    v = api.post("/api/tabela/validar", json={"linha_ids": ids}).json()["linhas"]
+    assert "cadastrado como imóvel" in v[0]["erros"][0]
+
+
+@pytest.mark.parametrize(
+    ("cabecalho", "esperado"),
+    [
+        (["CEP do imóvel", "Imóvel"], {"cep": "a", "logradouro": "b"}),  # planilha de antes do cadastro
+        (["Imóvel", "IPTU"], {"nome_bem": "a", "iptu": "b"}),
+        (["Imóvel", "CEP do imóvel", "Endereço do imóvel"], {"nome_bem": "a", "cep": "b", "logradouro": "c"}),
+        (["NCM", "Equipamento"], {"ncm": "a", "bem": "b"}),
+        (["Equipamento", "NCM do bem", "Descrição do bem"], {"nome_bem": "a", "ncm": "b", "bem": "c"}),
+        (["Quantidade", "Valor"], {}),
+    ],
+)
+def test_coluna_do_bem_na_importacao(cabecalho, esperado):
+    from emissor.services.tabela import _mapear_locacao
+
+    letras = dict(enumerate("abc"))
+    assert {k: letras[i] for k, i in _mapear_locacao(cabecalho).items()} == esperado

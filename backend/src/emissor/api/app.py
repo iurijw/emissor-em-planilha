@@ -23,6 +23,7 @@ from emissor.api import docs_v1 as doc_api_v1
 from emissor.api import (
     routes_api_v1,
     routes_auth,
+    routes_bens,
     routes_config,
     routes_emissoes,
     routes_empresas,
@@ -38,6 +39,7 @@ from emissor.logging_setup import bind_context, setup_logging
 from emissor.nfse.certificate import CertificadoError
 from emissor.nfse.errors import SefinError, TipoErro
 from emissor.services import conectores, webhooks
+from emissor.services.bens import BemError
 from emissor.services.emissao import LoteError, ReferenciaEmUso, worker
 from emissor.services.tabela import ImportacaoError
 from emissor.services.tributacao import TributacaoError
@@ -211,6 +213,10 @@ def create_app(iniciar_worker: bool = True) -> FastAPI:
     async def _tributacao(_req: Request, exc: TributacaoError):
         return JSONResponse({"mensagem": exc.mensagem, "detalhes": exc.detalhes}, status_code=400)
 
+    @app.exception_handler(BemError)
+    async def _bem(_req: Request, exc: BemError):
+        return JSONResponse({"mensagem": exc.mensagem, "detalhes": exc.detalhes}, status_code=exc.status)
+
     @app.exception_handler(SefinError)
     async def _sefin(_req: Request, exc: SefinError):
         # Rejeição: o pedido tem problema (400). Demais: falha ao falar com a Sefin/ADN (502).
@@ -235,6 +241,7 @@ def create_app(iniciar_worker: bool = True) -> FastAPI:
     logado = [Depends(exigir_login)]
     app.include_router(routes_config.router, prefix="/api", dependencies=logado)
     app.include_router(routes_tabela.router, prefix="/api", dependencies=logado)
+    app.include_router(routes_bens.router, prefix="/api", dependencies=logado)
     app.include_router(routes_tributacao.router, prefix="/api", dependencies=logado)
     app.include_router(routes_importacao.router, prefix="/api", dependencies=logado)
     app.include_router(routes_emissoes.router, prefix="/api", dependencies=logado)

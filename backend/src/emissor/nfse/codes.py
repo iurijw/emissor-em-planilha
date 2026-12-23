@@ -246,6 +246,8 @@ C_IND_OP = {
     "010103": "Bem móvel entregue no endereço do tomador: endereço da entrega",
     "010106": "Locação de bem móvel em compra centralizada: domicílio do tomador (matriz)",
 }
+# tpMoeda do comércio exterior (tabela de moedas do Banco Central, E0335): Real
+MOEDA_REAL = "790"
 # Locação de bens móveis (99.04.01, NT 009): grupo IBSCBS/bensMoveis (E0963/E0967) e cIndOp de bem móvel material
 # (Anexo VII, art. 11, I da LC 214: a locação entra como fornecimento do bem; Anexo VIII v1.02 sugere estes quatro).
 SERVICO_BENS_MOVEIS = "990401"
