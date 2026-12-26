@@ -444,6 +444,9 @@ def test_endereco_com_caractere_nulo_responde_404(tmp_path, monkeypatch):
     monkeypatch.setattr(modulo, "FRONTEND_DIST", tmp_path)
     with TestClient(modulo.create_app(iniciar_worker=False)) as c:
         assert c.get("/admin/%00.env").status_code == 404  # robôs: antes dava erro 500
+        assert c.get("/" + "a" * 300).status_code == 404  # nome longo demais: antes dava erro 500
+        assert c.get("/ui/..%2F" + "b" * 300).status_code == 404
+        assert c.get("/..%2F..%2Fetc%2Fpasswd").text == "<html></html>"  # fora da pasta: só a tela
         assert c.get("/qualquer").status_code == 200
 
 
