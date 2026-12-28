@@ -582,7 +582,7 @@ def test_locacao_com_copropriedade_e_cib(dps_input, certificado):
 def test_locacao_recusada_sem_os_dados_ou_fora_da_nt009(dps_input):
     with pytest.raises(DpsBuildError, match="CEP do imóvel"):
         build_dps(_locacao(dps_input, {}))
-    with pytest.raises(DpsBuildError, match="01/12/2026"):
+    with pytest.raises(DpsBuildError, match="08/12/2026"):
         build_dps(replace(_locacao(dps_input, {"c_cib": "12345678"}), ambiente=Ambiente.PRODUCAO))
     with pytest.raises(DpsBuildError, match="E0532"):
         build_dps(_locacao(dps_input, {"c_cib": "12345678"}, trib_issqn="1"))
@@ -736,3 +736,33 @@ def test_indicador_de_bem_movel_so_vem_da_nota_no_99_04_01():
 
     assert "ibscbs_c_ind_op" not in _padroes_ibscbs(Nota("150301"))
     assert _padroes_ibscbs(Nota("990401"))["ibscbs_c_ind_op"] == "010101"
+
+
+def test_locacao_na_producao_sempre_na_102(dps_input, certificado, monkeypatch):
+    """Na produção a locação (99.03 e 99.04.01) só existe na 1.02, pelo /v2 (gov.br, 08/12/2026): sai sempre nela, mesmo
+    com o ambiente no leiaute anterior por causa das outras notas, e sem mudar o pacote delas. Antes de 08/12/2026 e
+    na homologação segue o pacote do ambiente."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from emissor.nfse import constants
+
+    monkeypatch.setattr(constants, "LEIAUTE_NT009_PRODUCAO", constants.LEIAUTE_ANTERIOR)
+    depois = datetime(2026, 12, 28, 10, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    for inp in (_locacao(dps_input, {"c_cib": "12345678"}), _bens_moveis(dps_input, {"ncm": "84294000"})):
+        prod = replace(inp, ambiente=Ambiente.PRODUCAO, dh_emi=depois)
+        dps = build_dps(prod)
+        assert dps.get("versao") == "1.02" and dps.find(f"{N}infDPS/{N}indDest") is not None
+        _, xml = preparar_dps(prod, certificado)  # validada no XSD da 1.02
+        assert etree.fromstring(xml).get("versao") == "1.02"
+        assert constants.leiaute(Ambiente.PRODUCAO, depois, prod.config.c_trib_nac) == constants.LEIAUTE_V102
+        # Na homologação, a do ambiente
+        assert build_dps(replace(inp, dh_emi=depois)).get("versao") == "1.01"
+    assert constants.LEIAUTE_NT009_PRODUCAO == constants.LEIAUTE_ANTERIOR, "o pacote das outras notas não muda"
+    # As outras notas seguem o pacote do ambiente
+    comum = build_dps(replace(dps_input, ambiente=Ambiente.PRODUCAO, dh_emi=depois))
+    assert comum.get("versao") == "1.01" and comum.find(f"{N}infDPS/{N}finNFSe") is None
+    antes = datetime(2026, 12, 8, 19, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    assert constants.leiaute_proprio(Ambiente.PRODUCAO, "990301", antes) is None
+    assert constants.leiaute_proprio(Ambiente.HOMOLOGACAO, "990301", depois) is None
+    assert constants.leiaute_proprio(Ambiente.PRODUCAO, "010101", depois) is None

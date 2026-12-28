@@ -7,6 +7,8 @@ from datetime import datetime
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from emissor.nfse import codes
+
 NS_NFSE = "http://www.sped.fazenda.gov.br/nfse"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 VERSAO_LEIAUTE = "1.01"
@@ -107,9 +109,30 @@ INICIO_NT009_PRODUCAO = datetime(2026, 12, 1, tzinfo=ZoneInfo("America/Sao_Paulo
 LEIAUTE_NT009_HOMOLOGACAO = LEIAUTE_NT009_20261124
 
 
-def leiaute(ambiente: Ambiente, quando: datetime | None = None) -> str:
-    """Pasta do XSD do ambiente na data ``quando`` (com fuso; sem ela, agora). A homologação já está toda na NT 009."""
+# Na produção, os fatos geradores novos da NT 009 (99.02 a 99.05) só existem na 1.02, pelos endpoints novos (/v2), desde
+# 08/12/2026 por volta das 20h (gov.br, "Releases 1, 2 e 3 da Nota Técnica 009 são disponibilizadas em Ambiente de
+# Produção"): o endpoint de sempre continua só com a 1.01 (NT 004 + NT 007), sem o grupo do imóvel nem o dos bens móveis.
+# Por isso a locação de imóvel (99.03) e a de bens móveis (99.04.01) vão sempre na 1.02, sem depender do pacote em uso
+# pelas outras notas (``usar_pacote``) e sem mudá-lo. Na Produção Restrita um endpoint só atende as duas versões, e todos
+# os pacotes dela são da NT 009: a locação segue o pacote do ambiente.
+INICIO_V102_PRODUCAO = datetime(2026, 12, 8, 20, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
+
+
+def leiaute_proprio(ambiente: Ambiente, c_trib_nac: str | None, quando: datetime | None = None) -> str | None:
+    """Pacote fixo do serviço no ambiente, fora do pacote em uso pelas outras notas: a 1.02 para a locação (99.03 e
+    99.04.01) na produção desde 08/12/2026. None quando o serviço segue o pacote do ambiente."""
+    if ambiente is not Ambiente.PRODUCAO or not codes.tem_dados_locacao(c_trib_nac):
+        return None
     quando = quando or datetime.now(ZoneInfo("America/Sao_Paulo"))
+    return LEIAUTE_V102 if quando >= INICIO_V102_PRODUCAO else None
+
+
+def leiaute(ambiente: Ambiente, quando: datetime | None = None, c_trib_nac: str | None = None) -> str:
+    """Pasta do XSD do ambiente na data ``quando`` (com fuso; sem ela, agora). A homologação já está toda na NT 009.
+    Com ``c_trib_nac``, a do serviço (``leiaute_proprio``: locação na produção sempre na 1.02)."""
+    quando = quando or datetime.now(ZoneInfo("America/Sao_Paulo"))
+    if proprio := leiaute_proprio(ambiente, c_trib_nac, quando):
+        return proprio
     if ambiente is Ambiente.HOMOLOGACAO:
         return LEIAUTE_NT009_HOMOLOGACAO
     return LEIAUTE_NT009_PRODUCAO if quando >= INICIO_NT009_PRODUCAO else LEIAUTE_ANTERIOR

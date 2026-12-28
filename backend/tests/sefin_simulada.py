@@ -143,8 +143,8 @@ class SefinSimulada:
         self.pacote_nt009: str | None = None
         # versão do endpoint da produção chamado por último ("1.01" em /SefinNacional, "1.02" em /v2; None = Restrita)
         self._endpoint_prod: str | None = None
-        # pasta do XSD que a "Sefin" de produção usa (None = a do documento): fora dela, recusa com E1235, como a
-        # produção faria se não passasse à NT 009 em 01/12/2026
+        # pasta do XSD que a "Sefin" de produção usa no endpoint da 1.01 (None = a do documento): fora dela, recusa com
+        # E1235, como a produção faria se não passasse à NT 009 em 01/12/2026. O /v2 confere sempre no XSD da 1.02
         self.pacote_producao: str | None = None
         # consulta /dps só com os 42 dígitos (como a Produção Restrita desde 28/11/2026): o Id com "DPS" dá E2400
         self.dps_sem_prefixo: bool = False
@@ -266,7 +266,7 @@ class SefinSimulada:
         if recusa:
             return recusa
         if tp_amb == "1" and self.pacote_producao:
-            erros = validar_dps(dps, self.pacote_producao)
+            erros = validar_dps(dps, "v1_02" if self._endpoint_prod == "1.02" else self.pacote_producao)
             if erros:
                 corpo = {
                     "erros": [

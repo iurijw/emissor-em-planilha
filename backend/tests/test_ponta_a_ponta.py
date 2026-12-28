@@ -1258,6 +1258,65 @@ def test_producao_manda_a_102_pelo_endpoint_v2(api, sim, pfx_bytes, nfse_exemplo
     assert f"POST sefin.nfse.gov.br/v2/nfse/{e['chave_acesso']}/eventos" in sim.chamadas
 
 
+def test_locacao_na_producao_vai_na_102_depois_de_nota_comum_na_101(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """Produção como em 28/12/2026: /SefinNacional só com a 1.01 e /v2 só com a 1.02 (gov.br, 08/12/2026). Uma nota comum
+    deixa o ambiente no leiaute anterior; o aluguel na mesma instância passa na conferência e sai na 1.02 pelo /v2, sem
+    mudar o pacote das outras notas, e o cancelamento dele vai pelo /v2."""
+    from emissor.nfse import constants
+
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    _regime(api, op_simp_nac="1", reg_ap_trib_sn=None, p_tot_trib_sn=None)
+    assert api.put("/api/config", json={"ambiente": "1", "proximo_ndps_producao": 900}).status_code == 200
+    sim.pacote_producao = constants.LEIAUTE_ANTERIOR
+    comum = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    assert _emitir(api, comum)["contagem"] == {"autorizada": 1}
+    assert constants.leiaute(constants.Ambiente.PRODUCAO) == constants.LEIAUTE_ANTERIOR
+
+    dados = {
+        "c_trib_nac": "990301",
+        "c_trib_mun": None,
+        "c_nbs": "110022000",
+        "trib_issqn": "4",
+        "ibscbs": True,
+        "ibscbs_c_ind_op": "020101",
+        "ibscbs_c_class_trib": "200027",
+        "cst_pis_cofins": "01",
+        "p_aliq_pis": "0,65",
+        "p_aliq_cofins": "3",
+    }
+    t = api.post("/api/tributacoes", json={"nome": "Aluguéis", "dados": dados}).json()
+    aba = api.post("/api/abas", json={"nome": "Aluguéis", "tributacao_id": t["id"]}).json()
+    imovel = {"cep": "88010400", "logradouro": "Rua das Flores", "numero": "120", "bairro": "Centro"}
+    ids = _linhas(
+        api,
+        [{"nome": "X", "documento": TOMADOR_CNPJ, "valor": "3000", "descricao": "Aluguel", "locacao": imovel}],
+        aba["id"],
+    )
+    assert api.post("/api/tabela/validar", json={"linha_ids": ids}).json()["linhas"][0]["erros"] == []
+    sim.chamadas.clear()
+    antes = len(sim.dps_recebidas)
+    e = _emitir(api, ids)["emissoes"][0]
+    doc = _conferir_nota(api, sim, e, documento=TOMADOR_CNPJ, valor="3000.00")
+    assert doc.dps("serv/cServ/cTribNac") == "990301"
+    assert len(sim.dps_recebidas) == antes + 1, "uma tentativa só, direto na 1.02"
+    assert etree.fromstring(sim.dps_recebidas[-1]).get("versao") == "1.02"
+    assert [c for c in sim.chamadas if c.startswith("POST ")] == ["POST sefin.nfse.gov.br/v2/nfse"]
+    assert constants.leiaute(constants.Ambiente.PRODUCAO) == constants.LEIAUTE_ANTERIOR, "o pacote das outras não muda"
+
+    # A nota comum seguinte vai direto no leiaute anterior, pelo endpoint de sempre.
+    sim.chamadas.clear()
+    assert _emitir(api, comum)["contagem"] == {"autorizada": 1}
+    assert [c for c in sim.chamadas if c.startswith("POST ")] == ["POST sefin.nfse.gov.br/SefinNacional/nfse"]
+
+    sim.chamadas.clear()
+    r = api.post(f"/api/emissoes/{e['id']}/cancelar", json={"c_motivo": "1", "x_motivo": "Valor digitado errado"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "cancelada"
+    assert [c for c in sim.chamadas if c.startswith("POST ")] == [
+        f"POST sefin.nfse.gov.br/v2/nfse/{e['chave_acesso']}/eventos"
+    ]
+
+
 def test_pacote_de_partida_da_producao_pela_variavel(monkeypatch):
     from emissor.nfse.constants import LEIAUTE_NT009, pacote_de_partida_producao
 
