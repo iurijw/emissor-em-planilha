@@ -768,6 +768,38 @@ def _gravar_lote(
     return lote
 
 
+def entrada_dps(
+    amb: Ambiente,
+    serie: int | str,
+    n_dps: int,
+    dh: datetime,
+    fiscal: ConfigFiscal,
+    tributacao: dict | None,
+    nota: DadosNota,
+    cli,
+    documento: str,
+    nome: str,
+    valor: Decimal,
+    descricao: str,
+) -> DpsInput:
+    """Dados da DPS de uma emissão (variáveis trocadas pela competência); a prévia da nota usa o mesmo caminho."""
+    compet = _data_competencia(nota.d_compet) or dh.date()
+    if nota.x_inf_comp:
+        nota.x_inf_comp = variaveis.substituir(nota.x_inf_comp, compet, dh.date())
+    return DpsInput(
+        ambiente=amb,
+        serie=str(serie),
+        n_dps=n_dps,
+        dh_emi=dh,
+        config=aplicar_tributacao(fiscal, tributacao),
+        # Sem documento (e sem tomador no exterior) = nota sem tomador; a validação só deixa chegar aqui assim.
+        tomador=nota.tomador() or (para_tomador(cli, documento, nome) if documento else None),
+        valor=valor,
+        descricao=variaveis.substituir(descricao, compet, dh.date()),
+        nota=nota,
+    )
+
+
 # --- worker -----------------------------------------------------------------------------------
 
 
@@ -1002,22 +1034,19 @@ class EmissionWorker:
             serie = cfg.serie
             cli = obter_cliente(s, e.tomador_documento)
         dh = agora_emissao()
-        nota = DadosNota.de_dict(e.nota())
-        compet = _data_competencia(nota.d_compet) or dh.date()
-        if nota.x_inf_comp:
-            nota.x_inf_comp = variaveis.substituir(nota.x_inf_comp, compet, dh.date())
-        inp = DpsInput(
-            ambiente=amb,
-            serie=str(serie),
-            n_dps=n,
-            dh_emi=dh,
-            config=aplicar_tributacao(fiscal, e.tributacao()),
-            # Sem documento (e sem tomador no exterior) = nota sem tomador; a validação só deixa chegar aqui assim.
-            tomador=nota.tomador()
-            or (para_tomador(cli, e.tomador_documento, e.tomador_nome) if e.tomador_documento else None),
-            valor=Decimal(e.valor),
-            descricao=variaveis.substituir(e.descricao, compet, dh.date()),
-            nota=nota,
+        inp = entrada_dps(
+            amb,
+            serie,
+            n,
+            dh,
+            fiscal,
+            e.tributacao(),
+            DadosNota.de_dict(e.nota()),
+            cli,
+            e.tomador_documento,
+            e.tomador_nome,
+            Decimal(e.valor),
+            e.descricao,
         )
         try:
             id_dps, xml = preparar_dps(inp, cert)

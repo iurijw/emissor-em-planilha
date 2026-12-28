@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlmodel import func, select
 
@@ -19,6 +20,7 @@ from emissor.db import Aba, Cliente, Emissao, LinhaTabela, Tributacao, agora, ob
 from emissor.nfse.models import DadosNota, aplicar_tributacao, normalizar_documento, tributacao_de
 from emissor.services import competencia, parametros, regras_prefeitura
 from emissor.services import historico as historico_service
+from emissor.services import previa as previa_service
 from emissor.services import tabela as tabela_service
 from emissor.services import tributacao as trib_service
 from emissor.services.emissao import (
@@ -179,6 +181,36 @@ def alterar_aliquota_iss(entrada: AliquotaIssEntrada, acesso: UsuarioAtual) -> d
         s.commit()
     auth.auditar("aliquota_iss_alterada", f"tributação {nome}: {anterior or '-'}% → {dados['p_aliq_iss']}%", acesso)
     return {"tributacao_id": entrada.tributacao_id, "p_aliq_iss": dados["p_aliq_iss"], "atualizada_em": hoje}
+
+
+class PreviaTributacaoEntrada(BaseModel):
+    """Tributação em edição (ainda não salva) e o valor da nota de exemplo."""
+
+    dados: dict[str, Any]
+    valor: str | float | None = "1000"
+    aliquota_iss: str | None = Field(
+        None, description="Alíquota do ISS que a prefeitura cadastrou (a da prévia de valores), só para a estimativa."
+    )
+
+
+def _pdf_previa(pdf: bytes) -> Response:
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="previa-da-nfse.pdf"', "Cache-Control": "no-store"},
+    )
+
+
+@router.post("/tributacoes/previa")
+def previa_tributacao(entrada: PreviaTributacaoEntrada) -> Response:
+    """DANFSe de uma nota de exemplo com a tributação: nada vai para a Sefin e nada é gravado."""
+    try:
+        valor = Decimal(tabela_service.parse_valor(entrada.valor))
+    except (ValueError, InvalidOperation) as exc:
+        raise HTTPException(400, f"Valor da nota de exemplo inválido: {entrada.valor!r}.") from exc
+    with sessao() as s:
+        pdf = previa_service.previa_tributacao(s, entrada.dados, valor, entrada.aliquota_iss)
+    return _pdf_previa(pdf)
 
 
 @router.delete("/tributacoes/{tributacao_id}")
@@ -638,6 +670,21 @@ def validar_nota_avulsa(entrada: AvulsaEntrada) -> dict[str, Any]:
         "tributacao_nome": nota.tributacao_nome or ("Só desta nota" if nota.tributacao else None),
         "aliquotas_iss": aliquotas,
     }
+
+
+class PreviaAvulsaEntrada(AvulsaEntrada):
+    aliquota_iss: str | None = Field(
+        None, description="Alíquota do ISS que a prefeitura cadastrou (a da prévia de valores), só para a estimativa."
+    )
+
+
+@router.post("/avulsa/previa")
+def previa_nota_avulsa(entrada: PreviaAvulsaEntrada) -> Response:
+    """DANFSe da nota como ela sairia agora, marcado como prévia: nada vai para a Sefin e o número não é reservado."""
+    with sessao() as s:
+        nota = _nota(s, entrada)
+        pdf = previa_service.previa_avulsa(s, nota, entrada.aliquota_iss)
+    return _pdf_previa(pdf)
 
 
 @router.post("/avulsa")

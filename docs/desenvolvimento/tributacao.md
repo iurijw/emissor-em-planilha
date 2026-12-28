@@ -223,3 +223,18 @@ Tributações ("Buscar nas notas já emitidas"), ler as notas da empresa na dist
   nos últimos 3 meses, com `tributacao_id` fora da padrão). `concluir_onboarding` cria uma aba por tributação das linhas.
   Na primeira leitura sem notas de produção no sistema, o cursor da sincronização (`1:<CNPJ>`) começa onde a leitura
   terminou (não relê as mesmas notas). Testes: `test_importacao_adn.py` (ADN simulado por `MockTransport`).
+
+## Prévia da nota antes de emitir (2026-12-28)
+
+- Nota avulsa ("Ver prévia", ao lado de "Conferir e emitir") e tributação ("Ver a nota de exemplo", na prévia dos
+  valores do diálogo da tributação) mostram o DANFSe da nota como ela sairia, num diálogo com o PDF
+  (`components/PreviaNota.tsx`; sem leitor de PDF no navegador, `navigator.pdfViewerEnabled`, vira um link).
+- O servidor (`services/previa.py`) monta a DPS pelo mesmo caminho da emissão (`entrada_dps` + `build_dps`), com o
+  próximo nDPS **sem reservar**; não assina, não guarda e não fala com a Sefin. A nota avulsa passa antes pela mesma
+  conferência (`validar_avulsa`); a tributação vai numa nota de exemplo (tomador fictício, sem endereço).
+- `nfse/previa.py` embrulha a DPS como a NFS-e da Sefin: `emit` copiado da NFS-e autorizada mais recente da empresa (sem
+  nenhuma, CNPJ + titular do certificado + município), base/ISSQN com o `pAliq` da DPS ou a alíquota que a tela já tem
+  (`aliquota_iss`, a da prefeitura na prévia de valores), retenções e líquido como em `tributos.py`. Sem alíquota, o
+  ISSQN e os valores do IBS/CBS ficam em branco e o aviso das informações complementares diz que a Sefin calcula.
+- DANFSe da prévia (`gerar_previa`): marca d'água PRÉVIA, "PRÉVIA SEM VALOR FISCAL" no cabeçalho, sem chave e sem QR
+  Code (a chave só existe depois da emissão).

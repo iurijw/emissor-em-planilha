@@ -1974,6 +1974,11 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     ok(api.post("/api/avulsa/validar", json={"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x"}))
     futura = {"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x", "d_compet": "01/01/2999"}
     assert "E0015" in ok(api.post("/api/avulsa/validar", json=futura)).json()["linhas"][0]["erros"][0]
+    previa = ok(
+        api.post("/api/avulsa/previa", json={"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x"})
+    )
+    assert previa.content.startswith(b"%PDF")
+    ok(api.post("/api/tributacoes/previa", json={"dados": {"c_trib_nac": "171901"}, "valor": "100"}))
     avulsa = ok(api.post("/api/avulsa", json={"documento": TOMADOR_CPF, "nome": "P", "valor": "5", "descricao": "x"}))
     pendente = ok(api.post("/api/lotes", json={"linha_ids": ids_aba})).json()
     ok(api.post(f"/api/lotes/{pendente['id']}/cancelar"))

@@ -776,3 +776,58 @@ def test_moedas_tem_o_real():
 
     assert codes.moedas()["790"] == "BRL - Real"
     assert "790" in list(codes.moedas())[:3]  # junto do dólar e do euro, no topo da lista
+
+
+def _texto_pdf(pdf: bytes) -> str:
+    import io
+
+    from pypdf import PdfReader
+
+    return " ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(pdf)).pages)
+
+
+def test_previa_da_nota_avulsa_nao_envia_nem_reserva_numero(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    t = _tributacao(api, p_ret_irrf="1.5")
+    proximo = api.get("/api/config").json()["proximo_ndps_homologacao"]
+    nota = {"nome": "", "documento": "11.222.333/0001-81", "valor": "1.000,00", "descricao": "parecer de {mes}"}
+
+    r = api.post("/api/avulsa/previa", json=nota | {"tributacao_id": t["id"], "aliquota_iss": "2"})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    assert r.headers["content-disposition"].startswith("inline")
+    texto = _texto_pdf(r.content)
+    assert "PRÉVIA SEM VALOR FISCAL" in texto and "CLIENTE EXEMPLO LTDA" in texto
+    assert "parecer de " in texto and "{mes}" not in texto  # variáveis trocadas como na emissão
+    # ISS retido a 2% de 1.000 (R$ 20,00) e IRRF de 1,5% (R$ 15,00) saem do líquido: R$ 965,00
+    assert "R$ 20,00" in texto and "R$ 15,00" in texto and "R$ 965,00" in texto
+    assert sefin.enviadas == [] and api.get("/api/config").json()["proximo_ndps_homologacao"] == proximo
+    assert api.get("/api/emissoes").json()["total"] == 0
+
+    # Sem a alíquota, o ISS fica para a Sefin e a prévia avisa
+    texto = _texto_pdf(api.post("/api/avulsa/previa", json=nota | {"tributacao_id": t["id"]}).content)
+    assert "alíquota da prefeitura" in texto
+
+    ruim = api.post("/api/avulsa/previa", json=nota | {"valor": "0"})
+    assert ruim.status_code == 400 and ruim.json()["detalhes"]
+
+
+def test_previa_da_tributacao_numa_nota_de_exemplo(api, sefin, pfx_bytes, nfse_exemplo_bytes):
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    # Depois de uma nota autorizada, o prestador da prévia sai com o nome e o endereço dela
+    lote = api.post(
+        "/api/avulsa", json={"nome": "", "documento": "11.222.333/0001-81", "valor": "10", "descricao": "a"}
+    )
+    api.worker.processar_lote(lote.json()["id"])
+    enviadas = len(sefin.enviadas)
+    dados = {"c_trib_nac": "010101", "tp_ret_issqn": "1", "p_ret_irrf": "1.5"}
+
+    r = api.post("/api/tributacoes/previa", json={"dados": dados, "valor": "2.000,00", "aliquota_iss": "5"})
+    assert r.status_code == 200, r.text
+    texto = _texto_pdf(r.content)
+    assert "TOMADOR DE EXEMPLO" in texto and "PRESTADOR EXEMPLO LTDA" in texto
+    assert "R$ 100,00" in texto and "R$ 1.970,00" in texto  # ISS não retido; o IRRF (R$ 30,00) sai do líquido
+    assert len(sefin.enviadas) == enviadas
+    assert api.post("/api/tributacoes/previa", json={"dados": dados, "valor": ""}).status_code == 400
+    invalida = api.post("/api/tributacoes/previa", json={"dados": {"c_trib_nac": "12"}})
+    assert invalida.status_code == 400
