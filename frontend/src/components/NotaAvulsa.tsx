@@ -7,7 +7,8 @@ import { EmissaoFluxo, type CorpoAvulsa } from "../pages/EmissaoFluxo";
 import { ErroCaixa, Gaveta, Spinner } from "../ui";
 import { useTributacoes } from "./Abas";
 import { buscarClientes, normalizarBusca } from "./EditorNomeCliente";
-import { CamposTributacao, LegendaObrigatorio, Pergunta, ValoresDaNota } from "./FiscalForm";
+import { CamposTributacao, LegendaObrigatorio, Pergunta, useAliquotaIss, ValoresDaNota } from "./FiscalForm";
+import { PreviaNota } from "./PreviaNota";
 import { corpoPessoa, OutraPessoa, pessoaPronta, pessoaVazia, type DadosPessoa } from "./OutraPessoa";
 import { exteriorVazio, faltaNoExterior, TomadorExterior, type DadosExterior } from "./TomadorExterior";
 import { ajusteEmReais, corpoDadosNota, DadosDaNota, dadosNotaVazios, type DadosNota } from "./DadosDaNota";
@@ -123,6 +124,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const [propria, setPropria] = useState<DadosTributacao | null>(null);
   const [focoNome, setFocoNome] = useState(false);
   const [conferir, setConferir] = useState<CorpoAvulsa | null>(null);
+  const [previa, setPrevia] = useState<(CorpoAvulsa & { aliquota_iss: string | null }) | null>(null);
   const [emitida, setEmitida] = useState(false);
   const [consulta, setConsulta] = useState<Consulta | null>(null);
   const consultados = useRef(new Set<string>());
@@ -280,7 +282,20 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trib.data]);
 
+  const aliquotaIss = useAliquotaIss(tributacaoDaNota, trib.data?.regime);
+
   async function abrirConferencia() {
+    const corpo = await corpoDaNota();
+    if (corpo) setConferir(corpo);
+  }
+
+  async function abrirPrevia() {
+    const corpo = await corpoDaNota();
+    if (corpo) setPrevia({ ...corpo, aliquota_iss: aliquotaIss });
+  }
+
+  /** Corpo da nota como vai para o servidor (conferência, prévia e emissão); null se o endereço não foi salvo. */
+  async function corpoDaNota(): Promise<CorpoAvulsa | null> {
     // Endereço mexido aqui: grava no cadastro antes, porque a nota usa o endereço do cadastro. Tomador novo com nome
     // (o CPF, que a Receita não traz) também entra no cadastro, para aparecer nas próximas notas.
     if (ondeTomador === "brasil" && (enderecoAlterado || (!cadastro && nome.trim()))) {
@@ -302,12 +317,12 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
         await qc.invalidateQueries({ queryKey: ["clientes"] });
       } catch (e) {
         setErroEndereco(e);
-        return;
+        return null;
       } finally {
         setSalvando(false);
       }
     }
-    setConferir({
+    return {
       nome: semTomador ? "" : noExterior ? exterior.nome.trim() : nome.trim(),
       documento: ondeTomador === "brasil" ? documento : "",
       sem_tomador: semTomador,
@@ -326,7 +341,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
       ...(comExterior
         ? { v_serv_moeda: emReal ? null : moedaNum ?? comex.v_serv_moeda, n_di: comex.n_di.trim() || null, n_re: comex.n_re.trim() || null }
         : {}),
-    });
+    };
   }
 
   const opcoes: { id: Escolha; titulo: string; detalhe: string | null }[] = [
@@ -349,6 +364,14 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
             )}
             <button className="btn" onClick={fechar}>
               Cancelar
+            </button>
+            <button
+              className="btn"
+              disabled={!pronto || salvando || (escolha === "propria" && !propria)}
+              onClick={abrirPrevia}
+              title="Mostra a nota como ela sairia, sem enviar nada à Sefin"
+            >
+              Ver prévia
             </button>
             <button
               className="btn btn--primario"
@@ -635,6 +658,14 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
           usarDescricao={setDescricao}
           usarTributacao={usarTributacao}
           fechar={() => setHistorico(null)}
+        />
+      )}
+      {previa && (
+        <PreviaNota
+          url="/api/avulsa/previa"
+          corpo={previa}
+          explicacao="Como a nota sairia agora, sem enviar nada à Sefin. O número, a chave de acesso e os valores que a Sefin apura saem na emissão."
+          fechar={() => setPrevia(null)}
         />
       )}
       {conferir && (

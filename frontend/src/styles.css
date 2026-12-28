@@ -273,6 +273,18 @@ a { color: var(--azul-texto); }
 .previa-nfse__linha dd { margin: 0; white-space: nowrap; color: var(--tinta); }
 .previa-nfse__detalhe { margin-right: 8px; font-size: 0.6875rem; color: var(--grafite); }
 .previa-nfse__linha--total dt, .previa-nfse__linha--total dd { color: var(--tinta); font-weight: 700; }
+.previa-nfse__ver { margin-left: auto; }
+/* Prévia da nota (DANFSe antes de emitir): a folha no quadro, a faixa hachurada como a da homologação */
+.dialogo--previa { width: min(1040px, calc(100% - 40px)); height: calc(100dvh - 40px); }
+.dialogo--previa .dialogo__corpo { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.previa-pdf__faixa {
+  margin: 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline;
+  font-size: 0.8125rem; color: var(--tinta); border: 1px solid var(--azul-borda); border-radius: var(--raio);
+  background: repeating-linear-gradient(-45deg, var(--azul-fundo) 0 10px, var(--hachura) 10px 20px);
+}
+.previa-pdf__faixa span { color: var(--grafite); text-wrap: pretty; }
+.previa-pdf__sem-leitor { margin: 24px 0; text-align: center; }
+.previa-pdf__quadro { flex: 1; min-height: 60dvh; width: 100%; border: 1px solid var(--linha-forte); border-radius: var(--raio); background: var(--folha-2); }
 /* Nota avulsa: "CNPJ / CPF  e  Nome da empresa/pessoa" numa linha; o "e" fica na altura das caixas. */
 .tomador-ou { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 14px; align-items: start; }
 .tomador-ou__ou {

@@ -240,10 +240,21 @@ def _pt_cm(pt: float) -> float:
     return pt / 72 * 2.54
 
 
+# Prévia (nota ainda não emitida): o que só a Sefin dá (chave, número, QR Code e valores apurados) fica em branco.
+MARCA_PREVIA = "PRÉVIA"
+CHAVE_PREVIA = "Prévia sem valor fiscal: a chave de acesso sai na emissão"
+TEXTO_PREVIA = (
+    "Prévia gerada pelo emissor antes do envio. Não é uma NFS-e: o número, a chave de acesso e o QR Code saem na "
+    "nota autorizada."
+)
+
+
 class GeradorDanfse:
-    def __init__(self, doc: NFSeDoc, marca_dagua: str | None = None):
+    def __init__(self, doc: NFSeDoc, marca_dagua: str | None = None, previa: str | None = None):
+        """``previa``: nota ainda não emitida, com esse aviso nas informações complementares."""
         self.doc = doc
-        self.marca = marca_dagua
+        self.previa = previa
+        self.marca = MARCA_PREVIA if previa is not None else marca_dagua
         self.fontes = carregar_fontes()
 
     # -- dados ----------------------------------------------------------------------------
@@ -693,6 +704,8 @@ class GeradorDanfse:
             ("Inf. A. T. Mun.:", v("xOutInf")),
         ]
         partes = [f"{r} {val}" for r, val in itens if val]
+        if self.previa:
+            partes.insert(0, self.previa)
         tt = "valores/trib/totTrib"
         if d(f"{tt}/vTotTrib/vTotTribFed") is not None:
             fed, est, mun = (moeda(d(f"{tt}/vTotTrib/{k}")) for k in ("vTotTribFed", "vTotTribEst", "vTotTribMun"))
@@ -712,7 +725,9 @@ class GeradorDanfse:
     def gerar(self) -> bytes:
         buf = io.BytesIO()
         c = Canvas(buf, pagesize=A4, pageCompression=1)
-        c.setTitle(f"DANFSe {self.doc.numero or ''} - {self.doc.chave}")
+        c.setTitle(
+            "Prévia da NFS-e" if self.previa is not None else f"DANFSe {self.doc.numero or ''} - {self.doc.chave}"
+        )
         c.setAuthor(self.doc.emitente_nome or "")
         c.setCreator(VER_APLIC)
         g = _Desenho(c, self.fontes)
@@ -752,7 +767,9 @@ class GeradorDanfse:
             _desenhar_logo(g.c, 0.49 * cm, g.ry(0.44 + h), w * cm, h * cm)
         g.centro(5.41, W2, 0.30 + 0.42, "DANFSe v2.0", f.rotulo_negrito, 9)
         g.centro(5.41, W2, 0.30 + 0.78, "Documento Auxiliar da NFS-e", f.rotulo_negrito, 9)
-        if self.doc.tp_amb == "2":
+        if self.previa is not None:
+            g.centro(5.41, W2, 0.30 + 1.12, "PRÉVIA SEM VALOR FISCAL", f.rotulo_negrito, 9, cor=VERMELHO)
+        elif self.doc.tp_amb == "2":
             g.centro(5.41, W2, 0.30 + 1.12, "NFS-e SEM VALIDADE JURÍDICA", f.rotulo_negrito, 9, cor=VERMELHO)
         # Município (8 pt, até 2 linhas) / ambiente gerador / tipo de ambiente (6 pt)
         if (self._d("serv/cServ/cTribNac") or "")[:2] != "99":  # NT: não exibir para item 99
@@ -797,7 +814,10 @@ class GeradorDanfse:
 
     def _identificacao(self, g: _Desenho):
         v, d = self._v, self._d
-        self._campo(g, ESQ, 1.48, 15.30, 0.79, Celula(0, 1, "Chave de Acesso da NFS-e", self.doc.chave), ident=True)
+        previa = self.previa is not None
+        chave = CHAVE_PREVIA if previa else self.doc.chave
+        self._campo(g, ESQ, 1.48, 15.30, 0.79, Celula(0, 1, "Chave de Acesso da NFS-e", chave), ident=True)
+        situacao = "Prévia (ainda não emitida)" if previa else codes.descricao(codes.C_STAT, v("cStat"))
         linhas = [
             (
                 2.27,
@@ -819,7 +839,7 @@ class GeradorDanfse:
                 3.65,
                 [
                     ("Emitente da NFS-e", codes.descricao(codes.TP_EMIT, d("tpEmit"))),
-                    ("Situação da NFS-e", codes.descricao(codes.C_STAT, v("cStat"))),
+                    ("Situação da NFS-e", situacao),
                     ("Finalidade", codes.descricao(codes.FIN_NFSE, d("IBSCBS/finNFSe") or d("finNFSe"))),
                 ],
             ),
@@ -829,11 +849,15 @@ class GeradorDanfse:
                 self._campo(
                     g, COL[i], y, W1, 0.69, Celula(i, 1, rot, val, sombra=(rot == "Emitente da NFS-e")), ident=True
                 )
-        # QR Code
-        url = URL_CONSULTA_PUBLICA.format(chave=self.doc.chave)
-        _desenhar_qr(g.c, url, 17.48 * cm, g.ry(1.67 + 1.52), 1.52 * cm)
-        for i, ln in enumerate(g.quebrar(TEXTO_QR, self.fontes.conteudo, 6, 4.72)[:3]):
-            g.texto(15.80, 3.36 + _pt_cm(6) + i * 0.23, ln, self.fontes.conteudo, 6)
+        # QR Code (a prévia não tem: a chave só existe depois da emissão)
+        if previa:
+            for i, ln in enumerate(g.quebrar(TEXTO_PREVIA, self.fontes.rotulo_negrito, 7, 4.72)[:7]):
+                g.texto(15.80, 1.67 + _pt_cm(7) + i * 0.33, ln, self.fontes.rotulo_negrito, 7, cor=VERMELHO)
+        else:
+            url = URL_CONSULTA_PUBLICA.format(chave=self.doc.chave)
+            _desenhar_qr(g.c, url, 17.48 * cm, g.ry(1.67 + 1.52), 1.52 * cm)
+            for i, ln in enumerate(g.quebrar(TEXTO_QR, self.fontes.conteudo, 6, 4.72)[:3]):
+                g.texto(15.80, 3.36 + _pt_cm(6) + i * 0.23, ln, self.fontes.conteudo, 6)
         g.linha_h(4.34)
 
     def _bloco(self, g: _Desenho, b: Bloco, y: float, extra_descricao: float) -> float:
@@ -956,3 +980,8 @@ def _desenhar_qr(c: Canvas, texto: str, x: float, y: float, lado: float) -> None
 def gerar_danfse(nfse_xml: bytes, *, cancelada: bool = False, substituida: bool = False) -> bytes:
     marca = "CANCELADA" if cancelada else ("SUBSTITUÍDA" if substituida else None)
     return GeradorDanfse(NFSeDoc.from_bytes(nfse_xml), marca).gerar()
+
+
+def gerar_previa(nfse_xml: bytes, aviso: str) -> bytes:
+    """DANFSe de uma nota ainda não emitida (``nfse/previa.py``), com a marca PRÉVIA e sem chave nem QR Code."""
+    return GeradorDanfse(NFSeDoc.from_bytes(nfse_xml), previa=aviso).gerar()

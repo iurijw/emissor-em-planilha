@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { formatarDocumento, moeda } from "../format";
 import { ehEnter, Spinner } from "../ui";
+import { PreviaNota } from "./PreviaNota";
 
 export function useOpcoes() {
   return useQuery({ queryKey: ["opcoes"], queryFn: () => api.get<Opcoes>("/api/config/opcoes"), staleTime: Infinity });
@@ -752,6 +753,7 @@ export function CamposTributacao({
   municipioPrestador,
   semPrevia,
   semLegenda,
+  notaDeExemplo,
 }: {
   valor: DadosTributacao;
   onChange: (t: DadosTributacao) => void;
@@ -759,6 +761,8 @@ export function CamposTributacao({
   semLegenda?: boolean;
   /** Sem a prévia numa nota de exemplo (a nota avulsa mostra os valores da própria nota no fim). */
   semPrevia?: boolean;
+  /** Botão que mostra a nota de exemplo inteira (DANFSe de prévia); só com a configuração inicial concluída. */
+  notaDeExemplo?: boolean;
   /** Regime do prestador (Configurações): decide quais alíquotas a nota aceita. */
   regime: Regime | null | undefined;
   /** Município do prestador ainda não salvo (onboarding); sem ele, a consulta à prefeitura usa o das configurações. */
@@ -1413,7 +1417,7 @@ export function CamposTributacao({
         </div>
       </section>
 
-      {!semPrevia && <PreviaValores valor={valor} aliquotaIss={aliquotaIss} incide={incide} />}
+      {!semPrevia && <PreviaValores valor={valor} aliquotaIss={aliquotaIss} incide={incide} notaDeExemplo={notaDeExemplo} />}
     </>
   );
 }
@@ -1682,13 +1686,23 @@ export function ValoresDaNota({
   /** Dedução/redução da base do ISSQN, em R$. */
   ajuste?: number;
 }) {
-  const conferencia = useConferencia(tributacao.c_trib_nac, tributacao.c_loc_prestacao, null, tributacao.c_trib_mun).data;
   const incide = tributacao.trib_issqn === "1";
-  const aliquotaPrefeitura = conferencia?.situacao === "encontrado" ? conferencia.aliquota : null;
-  const aliquotaIss = !incide ? null : issExigeAliquota(regime, tributacao) ? tributacao.p_aliq_iss : aliquotaPrefeitura;
+  const aliquotaIss = useAliquotaIss(tributacao, regime);
   return (
     <PreviaValores valor={tributacao} aliquotaIss={aliquotaIss} incide={incide} valorNota={valor} descIncond={descIncond} descCond={descCond} ajuste={ajuste} />
   );
+}
+
+/**
+ * Alíquota do ISS da nota: a do Simples (digitada) quando a Sefin exige; senão a que a prefeitura cadastrou (null =
+ * a Sefin calcula). A mesma da prévia de valores; a prévia da nota em PDF a recebe para estimar o ISSQN.
+ */
+export function useAliquotaIss(tributacao: DadosTributacao | null, regime: Regime | null | undefined): string | null {
+  const t = tributacao;
+  const conferencia = useConferencia(t?.c_trib_nac ?? "", t?.c_loc_prestacao ?? null, null, t?.c_trib_mun).data;
+  if (!t || t.trib_issqn !== "1") return null;
+  const aliquotaPrefeitura = conferencia?.situacao === "encontrado" ? conferencia.aliquota : null;
+  return issExigeAliquota(regime, t) ? t.p_aliq_iss : aliquotaPrefeitura;
 }
 
 function PreviaValores({
@@ -1699,7 +1713,9 @@ function PreviaValores({
   descIncond = 0,
   descCond = 0,
   ajuste = 0,
+  notaDeExemplo,
 }: {
+  notaDeExemplo?: boolean;
   valor: DadosTributacao;
   aliquotaIss: string | null;
   incide: boolean;
@@ -1710,6 +1726,8 @@ function PreviaValores({
   ajuste?: number;
 }) {
   const [exemplo, setExemplo] = useState("1.000,00");
+  // Corpo guardado no clique: a prévia mostra a tributação como estava naquele momento.
+  const [previa, setPrevia] = useState<object | null>(null);
   const servico = valorNota ?? (Number(exemplo.replace(/\./g, "").replace(",", ".")) || 0);
   // Desconto incondicionado e benefício municipal reduzem a base (E1295); o condicionado só sai do líquido (E1508).
   const base = Math.max(servico - descIncond, 0);
@@ -1777,7 +1795,26 @@ function PreviaValores({
             <input className="num" inputMode="decimal" value={exemplo} onChange={(e) => setExemplo(e.target.value.replace(/[^\d.,]/g, ""))} />
           </label>
         )}
+        {notaDeExemplo && valorNota === undefined && (
+          <button
+            type="button"
+            className="btn btn--pequeno previa-nfse__ver"
+            disabled={!servico || !/^\d{6}$/.test(valor.c_trib_nac)}
+            onClick={() => setPrevia({ dados: valor, valor: exemplo, aliquota_iss: aliquotaIss })}
+          >
+            Ver a nota de exemplo
+          </button>
+        )}
       </div>
+      {previa && (
+        <PreviaNota
+          url="/api/tributacoes/previa"
+          corpo={previa}
+          titulo="Nota de exemplo com esta tributação"
+          explicacao="Como sairia uma nota com estes campos, ainda sem salvar. O tomador e a descrição são de exemplo; nada vai para a Sefin e a numeração não muda."
+          fechar={() => setPrevia(null)}
+        />
+      )}
       <h4>ISSQN calculado</h4>
       <dl>
         {linha("Serviço prestado", reais(servico))}

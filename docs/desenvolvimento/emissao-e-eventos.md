@@ -130,6 +130,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `POST /api/tributacoes/aliquota-iss` `{tributacao_id \| null, p_aliq_iss}` (qualquer usuário, auditado) | alíquota do ISS retido pelo aviso da emissão |
 | `GET/POST /api/abas`, `PUT/DELETE /api/abas/{id}`; `aba_id` em `GET/PUT /api/tabela`, importar e exportar | abas da tabela |
 | `POST /api/avulsa/validar`, `POST /api/avulsa`, `GET /api/avulsa/historico?documento=`, `GET /api/emissoes/{id}/copia` | nota avulsa (histórico e cópia de nota emitida) |
+| `POST /api/avulsa/previa` (corpo da nota avulsa + `aliquota_iss?`), `POST /api/tributacoes/previa` `{dados, valor, aliquota_iss?}` | prévia da nota em PDF (DANFSe marcado PRÉVIA), sem enviar à Sefin; ver `tributacao.md` |
 | `POST /api/lotes`, `GET /api/lotes`, `GET /api/lotes/{id}`, `POST /api/lotes/{id}/cancelar` | emissão em lote |
 | `GET /api/emissoes/relatorio?formato=xlsx\|csv` (mesmos filtros da lista), `POST /api/emissoes/relatorio` `{ids, formato}` | planilha das notas filtradas ou das marcadas |
 | `GET /api/emissoes?status&ambiente&de&ate&q&lote_id&pagina` (+ filtros avançados e `empresas=1,3`, ver "Filtros avançados"), `GET /api/emissoes/{id}`, `.../xml`, `.../pdf`, `POST /api/emissoes/zip` (ids), `GET /api/emissoes/zip?conteudo=` (todas as do filtro, até 20.000), `POST /api/emissoes/{id}/verificar`, `POST /api/emissoes/excluir` (ids; só notas não emitidas) | emissões |

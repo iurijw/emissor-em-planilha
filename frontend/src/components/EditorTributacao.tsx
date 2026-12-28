@@ -102,7 +102,7 @@ export function EditorTributacao(props: {
             !editando.id && <small>Começa igual à tributação padrão; mude só o que for diferente.</small>
           )}
         </label>
-        <CamposTributacao valor={editando.dados} onChange={(d) => setEditando({ ...editando, dados: d })} regime={lista.data?.regime} />
+        <CamposTributacao valor={editando.dados} onChange={(d) => setEditando({ ...editando, dados: d })} regime={lista.data?.regime} notaDeExemplo />
         <ErroCaixa erro={erro} titulo="Tributação não salva" />
       </div>
     </Dialogo>
