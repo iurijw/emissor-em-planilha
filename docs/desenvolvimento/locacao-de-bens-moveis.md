@@ -7,7 +7,7 @@ v1.04.02 (E0963, E0967, E0973, E0974, E0532), Anexo VIII v1.02 (20 NBS 1.1101.11
 Produção 08/12/2026). **Não conferido na Sefin real** (o certificado da instância de testes não emite).
 - **DPS** (`nfse/bens_moveis.py` + `dps_builder._bens_moveis`): `IBSCBS/bensMoveis` depois de `imovel`, um por bem
   (até 1.000): `cNCMBemMovel` (8 dígitos), `xNCMBemMovel` (até 150; vazio = descrição da tabela NCM) e
-  `qtdNCMBemMovel` (1 a 999, vazio = 1). Só na NT 009: no `v1_01` a montagem é recusada com mensagem, então na produção, depois de um E1235, o reenvio pula o `v1_01` e vai à 1.02 (`/v2`), como na locação de imóveis.
+  `qtdNCMBemMovel` (1 a 999, vazio = 1). Só na NT 009: no `v1_01` a montagem é recusada com mensagem; na produção a nota vai sempre na 1.02 (`/v2`), como na locação de imóveis (`constants.leiaute_proprio`).
 - **Tabela NCM** (`data/ncm.json`, 10.516 códigos de 8 dígitos): gerada por `backend/scripts/ncm.py` a partir do JSON
   da nomenclatura do Siscomex (descrição = posição › subposição › item); `GET /api/ncm?q=` busca por código ou palavras.
   NCM fora da tabela é recusado localmente (E0973). **Regerar quando a TEC/NCM mudar.**

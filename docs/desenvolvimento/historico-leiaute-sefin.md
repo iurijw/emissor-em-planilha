@@ -77,6 +77,18 @@
   própria nota (`_versao_da_nota`: o endpoint da 1.01 recusa a chave com letras, E2406). `EMISSOR_LEIAUTE_PRODUCAO`
   (`pacote_de_partida_producao`) troca o pacote de partida da produção só para testes (instância de testes). Teste:
   `test_producao_manda_a_102_pelo_endpoint_v2`.
+- **Locação na produção sempre na 1.02 (2026-12-28):** o gov.br ("Releases 1, 2 e 3 da Nota Técnica 009 são
+  disponibilizadas em Ambiente de Produção", 08/12/2026) diz que os endpoints novos (`/v2`) suportam **exclusivamente**
+  a 1.02 e que os de sempre continuam só com a 1.01 (NT 004 + NT 007) na transição. Os fatos geradores novos (99.02 a
+  99.05) só existem na 1.02, então, na produção, a locação de imóvel (99.03) e a de bens móveis (99.04.01) saem sempre
+  na 1.02, pelo `/v2`, desde 08/12/2026 20h (`INICIO_V102_PRODUCAO`, `leiaute_proprio`, `leiaute(..., c_trib_nac)`):
+  na conferência, na montagem, na validação e na prévia. Antes, o pacote era um só por ambiente e processo: uma nota
+  comum aceita no `v1_01` deixava o ambiente nele, e a locação era barrada na conferência ("só existe no leiaute da NT
+  009") até o servidor reiniciar. A locação não muda o pacote das outras notas e, num E1235, não tenta outros pacotes
+  (nenhum outro endpoint a aceita). Consulta, reenvio e cancelamento já seguem a versão do documento guardado. Na
+  Produção Restrita um endpoint atende as duas versões e todos os pacotes dela são da NT 009: a locação segue o pacote
+  do ambiente. Teste: `test_locacao_na_producao_vai_na_102_depois_de_nota_comum_na_101` (`sim.pacote_producao` vale
+  para o endpoint da 1.01; o `/v2` confere no XSD da 1.02).
 - **E0120 na homologação (2026-12-08):** o CNC da Produção Restrita muitas vezes não tem a inscrição
   municipal da empresa e recusa a DPS com `prest/IM` (E0120). Só na homologação, o worker (`_sem_im` em
   `services/emissao.py`) monta a mesma DPS (mesmo Id, número e `dhEmi`) sem o `IM` e reenvia, sem mexer nas

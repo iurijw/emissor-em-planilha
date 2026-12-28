@@ -37,7 +37,14 @@ from emissor.nfse import exterior as ext_tomador
 from emissor.nfse import locacao as loc_imovel
 from emissor.nfse.certificate import Certificado
 from emissor.nfse.client import SefinClient
-from emissor.nfse.constants import Ambiente, eh_nt009, leiaute, pacotes_alternativos, usar_pacote
+from emissor.nfse.constants import (
+    Ambiente,
+    eh_nt009,
+    leiaute,
+    leiaute_proprio,
+    pacotes_alternativos,
+    usar_pacote,
+)
 from emissor.nfse.documentos import documento_valido, formatar_documento
 from emissor.nfse.dps_builder import DpsBuildError
 from emissor.nfse.emissao import (
@@ -360,7 +367,7 @@ def _erros_locacao(cfg: ConfigFiscal, nota: DadosNota, valor: Decimal | None, am
     """Locação de imóvel (99.03) e de bens móveis (99.04.01): leiaute, tributação e os dados de cada nota (colunas ou
     nota avulsa)."""
     dh = agora_emissao()
-    erro = dps_builder.erro_locacao(cfg, eh_nt009(leiaute(ambiente, dh)))
+    erro = dps_builder.erro_locacao(cfg, eh_nt009(leiaute(ambiente, dh, cfg.c_trib_nac)))
     if erro:
         return [erro]
     if codes.eh_bens_moveis(cfg.c_trib_nac):
@@ -992,7 +999,8 @@ class EmissionWorker:
         a mesma DPS (mesmo Id, número e dhEmi) em cada um dos outros pacotes e reenvia; o primeiro que a Sefin não
         recusa por esquema passa a valer para o ambiente. A DPS de cada tentativa é gravada no lugar da anterior antes
         do envio (a retomada consulta /dps pelo mesmo Id). Nada foi registrado nas recusas, então não há duplicidade."""
-        if not recusa_do_pacote(err):
+        if not recusa_do_pacote(err) or leiaute_proprio(amb, inp.config.c_trib_nac, inp.dh_emi):
+            # Locação na produção: só a 1.02 (/v2) a aceita, e o pacote das outras notas não muda por causa dela.
             raise err
         enviado = leiaute(amb, inp.dh_emi)
         recusado = enviado

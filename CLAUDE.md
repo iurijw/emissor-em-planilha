@@ -74,6 +74,7 @@ Emissão e Sefin:
 - **Leiaute:** a produção parte da 1.01 (`xsd/v1_01`); num **E1235** a mesma DPS é remontada e reenviada nos outros
   pacotes (NT 009 de 20/10, de 24/11 e a 1.02, que na produção vai por `https://sefin.nfse.gov.br/v2`) e o aceito vale
   até reiniciar (`pacotes_alternativos`/`usar_pacote`). Validação de DPS/NFS-e guardadas tira o leiaute do documento.
+  Exceção: na produção a locação (99.03, 99.04.01) vai sempre na 1.02 pelo `/v2` (`leiaute_proprio`) e não mexe no pacote.
 - Série da DPS na faixa de API (1–49999; 70000+ é do Emissor Web, E0010). Id = `DPS`+cMun(7)+tpInsc(1)+inscrição(14)+
   série(5)+nDPS(15).
 - Assinatura: RSA-SHA256, exc-c14n sem comentários, enveloped no `Id` de `infDPS`, sem prefixo de namespace (E1228).

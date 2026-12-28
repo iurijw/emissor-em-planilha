@@ -20,7 +20,9 @@ XSD `v1_01_nt009`, Anexo I da Produção Restrita (2026-10-20, aba RN DPS_NFS-e)
   ISSQN; a consulta da prefeitura pula esses serviços); 99.03 exige IBS/CBS e cIndOp 02xxxx (E0902/E0937); cIndOp de
   imóvel só com locação (E0932); unidade com CIB de 8 caracteres ou CEP + logradouro (E0938/E0933); copropriedade
   0,01–100 (E0940); redutor social só com NBS residencial (E0944); parcela ≤ total (E0966/E1547). **Só na NT 009**: na
-  produção, até 30/11/2026, a nota é recusada com a mensagem de que vale a partir de 01/12.
+  produção a locação vai sempre na 1.02 pelo `/v2` (`constants.leiaute_proprio`, desde 08/12/2026), sem depender do
+  pacote em uso pelas outras notas nem mudá-lo; num E1235 nela não há outro pacote a tentar. Ver
+  `historico-leiaute-sefin.md`.
 - **Planilha:** `linha_tabela.locacao_json` (dicionário com as chaves de `locacao.CAMPOS`, texto como digitado). Na aba
   cuja tributação é 99.03 a grade mostra as colunas do imóvel depois das de sempre (não entram na ordem das colunas do
   usuário) e a exportação as inclui; a importação reconhece os títulos e sinônimos (`SINONIMOS`). O lote copia a locação

@@ -207,7 +207,7 @@ def build_dps(inp: DpsInput) -> etree._Element:
         raise DpsBuildError("Descrição do serviço é obrigatória.")
 
     dps = etree.Element(f"{{{NS_NFSE}}}DPS", nsmap={None: NS_NFSE})
-    pasta = leiaute(inp.ambiente, inp.dh_emi)
+    pasta = leiaute(inp.ambiente, inp.dh_emi, cfg.c_trib_nac)
     dps.set("versao", versao_do_leiaute(pasta))
     inf = _sub(dps, "infDPS")
     inf.set("Id", id_dps(cfg.c_mun_emissor, cfg.cnpj, serie_int, inp.n_dps))
@@ -408,7 +408,7 @@ def erro_locacao(cfg: ConfigFiscal, nt009: bool) -> str | None:
         if not nt009:
             return (
                 "A nota de locação de bens móveis (99.04.01) só existe no leiaute da NT 009: na Produção Restrita desde "
-                "20/10/2026 e em produção desde 08/12/2026."
+                "20/10/2026 e em produção desde 08/12/2026 (leiaute 1.02)."
             )
         if not cfg.ibscbs:
             return "A locação de bens móveis leva os bens no grupo do IBS/CBS: ligue o IBS/CBS na tributação."
@@ -423,7 +423,7 @@ def erro_locacao(cfg: ConfigFiscal, nt009: bool) -> str | None:
     if not nt009:
         return (
             "A nota de locação de imóvel (99.03) só existe no leiaute da NT 009: na Produção Restrita desde "
-            "20/10/2026 e em produção a partir de 01/12/2026."
+            "20/10/2026 e em produção desde 08/12/2026 (leiaute 1.02)."
         )
     if not cfg.ibscbs:
         return "A nota de locação de imóvel leva os dados do imóvel no grupo do IBS/CBS: ligue o IBS/CBS na tributação."

@@ -65,7 +65,7 @@ def preparar_dps(inp: DpsInput, cert: Certificado) -> tuple[str, bytes]:
     dps = build_dps(inp)
     id_dps = dps[0].get("Id")
     assinada = assinar(dps, cert)
-    erros = validar_dps(assinada, leiaute(inp.ambiente, inp.dh_emi))
+    erros = validar_dps(assinada, leiaute(inp.ambiente, inp.dh_emi, inp.config.c_trib_nac))
     if erros:
         raise SefinError(
             TipoErro.VALIDACAO_LOCAL,
