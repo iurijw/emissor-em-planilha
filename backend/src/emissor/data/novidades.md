@@ -7,6 +7,12 @@ que recusa publicar uma versão sem seção aqui. Uma seção por versão, a mai
 sem nomes de código, PR ou leiaute.
 -->
 
+## 0.33.0 (29/12/2026)
+
+- Prévia da nota: veja o PDF da nota avulsa antes de emitir e uma nota de exemplo ao cadastrar a tributação.
+- Aluguel: as notas de locação de imóveis e de equipamentos saem sempre no formato novo da Sefin, mesmo em quem também emite notas de serviço no sistema.
+- Segurança: componentes do sistema atualizados.
+
 ## 0.32.0 (23/12/2026)
 
 - Aluguel de equipamentos: notas de locação de bens móveis pela planilha e pela nota avulsa, com busca do código NCM.
