@@ -23,7 +23,7 @@ jobs:
   publicar:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       # A versão da release tem de ser a do pacote: ela vai no verAplic das notas e em /api/saude.
