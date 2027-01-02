@@ -70,6 +70,14 @@ class SefinError(Exception):
         )
 
     @property
+    def lcr_inacessivel_no_adn(self) -> bool:
+        """E2214 da distribuição do ADN: pelo Swagger do ADN, "erro de acesso à LCR" (o ADN não conseguiu baixar a lista
+        de revogação da certificadora), embora a descrição da resposta fale em cadeia de certificação. O certificado não
+        foi recusado e a Sefin continua aceitando: visto em produção e na Produção Restrita a partir de 01/01/2027
+        (AC SAFEWEB RFB v5, cadeia completa e LCRs no ar e dentro da validade)."""
+        return any(m.codigo == "E2214" for m in self.mensagens)
+
+    @property
     def indica_duplicidade(self) -> bool:
         texto = " ".join(m.texto().lower() for m in self.mensagens)
         return any(k in texto for k in ("já existe", "ja existe", "duplic", "já foi", "ja foi"))
@@ -144,6 +152,18 @@ _DICAS_CODIGO = {
     "está bom: a Sefin não conseguiu consultar na autoridade certificadora se ele foi revogado. É uma falha passageira "
     "do lado da Sefin; emita de novo em alguns minutos. Senão, confira em Configurações → Certificado digital se o "
     "certificado está dentro da validade e não foi revogado.",
+    # Distribuição do ADN (GET /contribuintes/DFe e /NFSe/{chave}/Eventos): tabela "Mensagens de erro" do Swagger.
+    "E2210": "O Ambiente Nacional recusou o certificado digital. Confira em Configurações → Certificado digital se é "
+    "o certificado A1 (ICP-Brasil) da empresa ou de quem tem procuração dela.",
+    "E2211": "O certificado digital foi revogado pela autoridade certificadora: carregue um certificado novo em "
+    "Configurações → Certificado digital.",
+    "E2212": "O Ambiente Nacional não reconheceu a cadeia do certificado (a autoridade certificadora que o emitiu). "
+    "Confira com a certificadora se ele é ICP-Brasil; a emissão de notas pode continuar funcionando.",
+    "E2213": "O certificado digital venceu: carregue o certificado renovado em Configurações → Certificado digital.",
+    "E2214": "O certificado está bom: o Ambiente Nacional não conseguiu consultar a lista de revogação (LCR) da "
+    "autoridade certificadora. É uma falha do lado do governo, que costuma passar sozinha; a emissão de notas continua "
+    "funcionando e a consulta pode ser repetida mais tarde. Apesar do texto do ADN falar em cadeia de certificação, "
+    "o código E2214 é o de erro de acesso à LCR.",
     "E1235": "A Sefin recusou o XML pelo leiaute (o sistema confere o leiaute antes de enviar, então a Sefin pode "
     "estar usando uma versão diferente). Baixe o arquivo de diagnóstico em Configurações e envie ao suporte.",
     "E0084": "O cadastro nacional (CNC) não tem um estabelecimento deste CNPJ no município emissor. Confira o "

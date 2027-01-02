@@ -1076,6 +1076,22 @@ def test_cancelamento_e_situacao_pelo_adn(api, sim, pfx_bytes, nfse_exemplo_byte
     assert api.get("/api/emissoes", params={"status": "cancelada"}).json()["total"] == 2
 
 
+def test_adn_sem_acesso_a_lcr_nao_trava_a_emissao(api, sim, pfx_bytes, nfse_exemplo_bytes):
+    """Desde 01/01/2027 o ADN real responde E2214 (erro de acesso à LCR) à distribuição, com um certificado bom que a
+    Sefin aceita: a sincronização registra uma falha passageira do ADN, não um certificado recusado, e a emissão segue."""
+    _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
+    sim.adn_sem_lcr = True
+    ids = _linhas(api, [{"nome": "A", "documento": TOMADOR_CNPJ, "valor": "10", "descricao": "a"}])
+    e = _emitir(api, ids)["emissoes"][0]
+    assert e["status"] == "autorizada", e
+    eventos_service.sincronizador().executar()
+    est = api.get("/api/sincronizacao").json()
+    assert "lista de revogação" in est["erro"] and "E2214" in est["erro"] and est["concluida_em"] is None
+    sim.adn_sem_lcr = False
+    eventos_service.sincronizador().executar()
+    assert api.get("/api/sincronizacao").json()["erro"] is None
+
+
 def test_rejeicao_queda_e_certificado_recusado(api, sim, pfx_bytes, nfse_exemplo_bytes):
     _onboarding(api, pfx_bytes, nfse_exemplo_bytes)
     sim.rejeitar_tomador[TOMADOR_CPF] = ("E0312", "Tomador não pode ser identificado (simulação)")

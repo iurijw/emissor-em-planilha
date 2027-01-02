@@ -334,6 +334,19 @@ def test_distribuicao_adn(client, falsa, certificado):
             ),
             TipoErro.REJEICAO,
         ),
+        (
+            httpx.Response(
+                400,
+                json={
+                    "TipoConsulta": "InscricaoCertificado",
+                    "StatusProcessamento": "REJEICAO",
+                    "Erros": [
+                        {"Codigo": "E2214", "Descricao": "Certificado de Transmissão - Erro Cadeia de Certificação"}
+                    ],
+                },
+            ),
+            TipoErro.INDISPONIVEL,
+        ),
         (httpx.Response(404, text="<html>Not Found</html>"), TipoErro.REJEICAO),
         (httpx.Response(403, text="Forbidden"), TipoErro.AUTENTICACAO),
         (httpx.Response(200, json={"ok": True}), TipoErro.RESPOSTA_INVALIDA),
@@ -344,6 +357,9 @@ def test_distribuicao_adn_erros(certificado, resposta, tipo):
     with pytest.raises(SefinError) as exc:
         c.distribuicao_dfe(0)
     assert exc.value.tipo == tipo
+    if tipo is TipoErro.INDISPONIVEL:  # E2214: o ADN não acessou a LCR; o certificado não foi recusado
+        assert exc.value.lcr_inacessivel_no_adn and exc.value.transitorio
+        assert "lista de revogação" in str(exc.value) and "LCR" in exc.value.mensagens[0].dica
 
 
 def test_arquivo_xml_aceita_base64_sem_gzip(certificado):
