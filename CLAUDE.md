@@ -81,7 +81,8 @@ Emissão e Sefin:
   Se a Sefin recusar a assinatura, trocar `C14N` em `nfse/signer.py` para C14N 1.0 inclusiva e registrar.
 - Respostas especiais: E2400 na consulta `/dps` → repetir só com os 42 dígitos; E0120 só na homologação → reenviar sem
   `IM`; E0715 por revogação não conferida → reenviar após 10 s e 20 s; recusa do certificado no TLS 1.3 chega na
-  primeira leitura (`_alerta_de_certificado`). Erros da Sefin vêm em formatos variados: normalizar em `errors.py`.
+  primeira leitura (`_alerta_de_certificado`); E2214 na distribuição do ADN = o ADN não acessou a LCR (passageiro, não
+  é o certificado). Erros da Sefin vêm em formatos variados: normalizar em `errors.py`.
 - Recusa por esquema (`rejeitada`) não interrompe o lote; erro de certificado, Sefin fora do ar ou resposta ambígua
   interrompe (restantes `nao_enviada`).
 - ADN: `cnpjConsulta` = CNPJ da empresa sempre; sem limite documentado, então 1 s entre páginas, 2 min entre leituras e

@@ -58,6 +58,14 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
   `RevocationStatusUnknown` no complemento; visto em produção com um A1 da AC SAFEWEB por procuração, e a mesma DPS passou
   minutos depois). `SefinError.revogacao_nao_conferida`: `enviar_dps` reenvia a mesma DPS depois de 10 s e 20 s; a dica
   do E0715 explica os dois casos.
+- **E2214 no ADN = LCR inacessível, não certificado recusado** (2027-01-02): desde 01/01/2027 a distribuição do ADN
+  (`/contribuintes/DFe` e `/contribuintes/NFSe/{chave}/Eventos`, produção e Produção Restrita) responde 400 `REJEICAO`
+  E2214 com a descrição "Certificado de Transmissão - Erro Cadeia de Certificação", mesmo com a cadeia ICP-Brasil completa
+  no TLS, as LCRs de todas as ACs no ar e dentro da validade e o certificado fora delas; a Sefin e a `/parametrizacao` do
+  mesmo ADN aceitam o mesmo certificado. Na tabela "Mensagens de erro" do Swagger do ADN Contribuinte, E2214 é "erro de
+  acesso à LCR" (E2212 é o da cadeia): o ADN não consegue baixar a lista de revogação. Visto com A1 da AC SAFEWEB RFB v5;
+  não se sabe se outras ACs são afetadas. `_lote_adn` trata como `INDISPONIVEL` (passageiro) com resumo que diz que o
+  certificado não foi recusado; dicas de E2210 a E2214 em `errors.py`. Sefin simulada: `adn_sem_lcr`.
 - `POST /api/emissoes/{id}/verificar`: resolve emissões com erro de comunicação consultando a Sefin.
 - Validação prévia (`POST /api/tabela/validar`): erros bloqueiam; avisos (sem endereço, CNPJ não ATIVO,
   mesma nota já autorizada no mês para o mesmo cliente e valor) só alertam.

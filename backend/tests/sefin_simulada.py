@@ -148,6 +148,9 @@ class SefinSimulada:
         self.pacote_producao: str | None = None
         # consulta /dps só com os 42 dígitos (como a Produção Restrita desde 28/11/2026): o Id com "DPS" dá E2400
         self.dps_sem_prefixo: bool = False
+        # ADN Contribuinte sem acesso à LCR da certificadora (como o ADN real desde 01/01/2027): distribuição e eventos
+        # respondem 400 E2214, com a descrição de "cadeia de certificação"; a Sefin e a parametrização seguem normais
+        self.adn_sem_lcr: bool = False
         # (município, cTribNac) → cTribMun: a prefeitura cadastrou o serviço só com o desdobramento municipal
         # (06.04.01.604 em Barretos, ADN real em 25/11/2026): ``.000`` responde 404 e outro desdobramento também.
         self.so_desdobramento: dict[tuple[str, str], str] = {}
@@ -699,6 +702,20 @@ class SefinSimulada:
             return self._retencoes(*m.groups())
         if m := re.fullmatch(r"/parametrizacao/(\d{7})/(\d+)/([\d-]+)/beneficio", path):
             return self._beneficio(*m.groups())
+        if self.adn_sem_lcr and path.startswith("/contribuintes/"):
+            return httpx.Response(
+                400,
+                json={
+                    "TipoConsulta": "InscricaoCertificado",
+                    "StatusProcessamento": "REJEICAO",
+                    "LoteDFe": [],
+                    "Alertas": [],
+                    "Erros": [
+                        {"Codigo": "E2214", "Descricao": "Certificado de Transmissão - Erro Cadeia de Certificação"}
+                    ],
+                    "TipoAmbiente": "PRODUCAO" if tp_amb == "1" else "HOMOLOGACAO",
+                },
+            )
         docs = [d for d in self.adn if self.notas[d["ChaveAcesso"]].tp_amb == tp_amb]
         if m := re.fullmatch(r"/contribuintes/DFe/(\d+)", path):
             if req.url.params.get("lote") != "true":

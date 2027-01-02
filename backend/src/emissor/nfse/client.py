@@ -446,13 +446,15 @@ class SefinClient:
                         "ter mudado: baixe o arquivo de diagnóstico e envie ao suporte.",
                     )
                 ]
-            raise SefinError(
-                TipoErro.REJEICAO,
-                "O Ambiente Nacional (ADN) recusou a consulta",
-                mensagens,
-                http_status=resp.status_code,
-                corpo=resp.text[:20000],
-            )
+            tipo, resumo = TipoErro.REJEICAO, "O Ambiente Nacional (ADN) recusou a consulta"
+            if any(m.codigo == "E2214" for m in mensagens):
+                # Falha do ADN, não do certificado (ver SefinError.lcr_inacessivel_no_adn): passageira, como um 503.
+                tipo = TipoErro.INDISPONIVEL
+                resumo = (
+                    "O Ambiente Nacional (ADN) não conseguiu consultar a lista de revogação da certificadora; "
+                    "o certificado não foi recusado e a emissão continua funcionando. Tente de novo mais tarde"
+                )
+            raise SefinError(tipo, resumo, mensagens, http_status=resp.status_code, corpo=resp.text[:20000])
         docs = []
         for item in _get(dados, "LoteDFe") or []:
             nsu = _get(item, "NSU")
